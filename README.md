@@ -57,7 +57,6 @@ Download the `KIX-Game-Boy-Studio-debug` artifact from the completed Android APK
 
 - Portrait Android UI, minimum API 23
 - Java 17
-- AndroidX WebKit
 - Android NDK / CMake
 - GBDK Emscripten legacy GBZ80 compiler
 - Peanut-GB DMG emulator

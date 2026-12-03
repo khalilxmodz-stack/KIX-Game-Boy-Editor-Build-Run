@@ -2,18 +2,22 @@ package com.kix.gameboystudio;
 
 import android.app.Activity;
 import android.util.Base64;
+import android.net.Uri;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
-import androidx.webkit.WebViewAssetLoader;
-
 import org.json.JSONObject;
 
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.lang.ref.WeakReference;
+import java.util.HashMap;
+import java.util.Map;
 
 public final class GBDKCompiler {
     public interface Listener {
@@ -33,10 +37,6 @@ public final class GBDKCompiler {
         this.activity = activity;
         this.listener = listener;
 
-        WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
-                .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(activity))
-                .build();
-
         webView = new WebView(activity);
         webView.setVisibility(View.INVISIBLE);
         webView.setBackgroundColor(0x00000000);
@@ -47,14 +47,56 @@ public final class GBDKCompiler {
         webView.addJavascriptInterface(new Bridge(this), "AndroidCompiler");
         webView.setWebViewClient(new WebViewClient() {
             @Override
-            public android.webkit.WebResourceResponse shouldInterceptRequest(
+            public WebResourceResponse shouldInterceptRequest(
                     WebView view, WebResourceRequest request) {
-                return assetLoader.shouldInterceptRequest(request.getUrl());
+                Uri uri = request.getUrl();
+                if (!"kix.local".equals(uri.getHost())) {
+                    return super.shouldInterceptRequest(view, request);
+                }
+                String path = uri.getPath();
+                String prefix = "/assets/";
+                if (path == null || !path.startsWith(prefix) || path.contains("..")) {
+                    return errorResponse("Invalid local asset path");
+                }
+                String assetPath = path.substring(prefix.length());
+                try {
+                    InputStream data = activity.getAssets().open(assetPath);
+                    Map<String, String> headers = new HashMap<>();
+                    headers.put("Access-Control-Allow-Origin", "*");
+                    headers.put("Cache-Control", "no-store");
+                    return new WebResourceResponse(
+                            mimeType(assetPath), "UTF-8", 200, "OK", headers, data);
+                } catch (Exception error) {
+                    return errorResponse("Asset not found: " + assetPath);
+                }
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return !"kix.local".equals(request.getUrl().getHost());
             }
         });
 
         hiddenHost.addView(webView, new ViewGroup.LayoutParams(1, 1));
-        webView.loadUrl("https://appassets.androidplatform.net/assets/compiler/index.html");
+        webView.loadUrl("https://kix.local/assets/compiler/index.html");
+    }
+
+    private static String mimeType(String path) {
+        String lower = path.toLowerCase(java.util.Locale.ROOT);
+        if (lower.endsWith(".html")) return "text/html";
+        if (lower.endsWith(".js")) return "application/javascript";
+        if (lower.endsWith(".wasm")) return "application/wasm";
+        if (lower.endsWith(".json")) return "application/json";
+        if (lower.endsWith(".txt")) return "text/plain";
+        return "application/octet-stream";
+    }
+
+    private static WebResourceResponse errorResponse(String message) {
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Access-Control-Allow-Origin", "*");
+        return new WebResourceResponse(
+                "text/plain", "UTF-8", 404, "Not Found", headers,
+                new ByteArrayInputStream(message.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     }
 
     public boolean isReady() {
