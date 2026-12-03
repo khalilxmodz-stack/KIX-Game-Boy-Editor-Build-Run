@@ -989,14 +989,16 @@ public class MainActivity extends Activity {
             xOffset += (int) layout.getPrimaryHorizontal(cursor) - editor.input.getScrollX();
             yOffset += editor.input.getPaddingTop() + layout.getLineBottom(line) - editor.input.getScrollY();
         }
+        final int popupXOffset = xOffset;
+        final int popupYOffset = yOffset;
         if (completionPopup.isShowing()) {
-            completionPopup.update(editor.input, xOffset, yOffset, dp(300), height);
+            completionPopup.update(editor.input, popupXOffset, popupYOffset, dp(300), height);
         } else {
             completionPopup.setHeight(height);
             editor.input.post(() -> {
                 if (completionPopup != null && !completionPopup.isShowing()
                         && editor != null && editor.input.hasFocus()) {
-                    completionPopup.showAsDropDown(editor.input, xOffset, yOffset, Gravity.START);
+                    completionPopup.showAsDropDown(editor.input, popupXOffset, popupYOffset, Gravity.START);
                 }
             });
         }
