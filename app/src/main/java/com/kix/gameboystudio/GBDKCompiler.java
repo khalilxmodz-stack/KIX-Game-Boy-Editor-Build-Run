@@ -51,7 +51,7 @@ public final class GBDKCompiler {
                     WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 if (!"kix.local".equals(uri.getHost())) {
-                    return super.shouldInterceptRequest(view, request);
+                    return errorResponse("External WebView requests are disabled");
                 }
                 String path = uri.getPath();
                 String prefix = "/assets/";
