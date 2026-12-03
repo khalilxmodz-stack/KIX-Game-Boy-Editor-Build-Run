@@ -12,7 +12,13 @@ public class CodeEditorView extends LinearLayout {
     public final EditText input;
     private final TextView lineNumbers;
 
-    public CodeEditorView(Context context, int background, int foreground, int accent) {
+    public CodeEditorView(
+            Context context,
+            int background,
+            int foreground,
+            int accent,
+            int gutterBackground,
+            int hintColor) {
         super(context);
         setOrientation(HORIZONTAL);
         setBackgroundColor(background);
@@ -22,7 +28,7 @@ public class CodeEditorView extends LinearLayout {
         lineNumbers.setTypeface(Typeface.MONOSPACE);
         lineNumbers.setTextSize(13);
         lineNumbers.setTextColor(accent);
-        lineNumbers.setBackgroundColor(0xFF000060);
+        lineNumbers.setBackgroundColor(gutterBackground);
         lineNumbers.setPadding(dp(context, 8), dp(context, 13), dp(context, 8), dp(context, 8));
         lineNumbers.setText("1\n");
         addView(lineNumbers, new LayoutParams(dp(context, 42), LayoutParams.MATCH_PARENT));
@@ -32,7 +38,7 @@ public class CodeEditorView extends LinearLayout {
         input.setTypeface(Typeface.MONOSPACE);
         input.setTextSize(14);
         input.setTextColor(foreground);
-        input.setHintTextColor(0xFF9AA7C8);
+        input.setHintTextColor(hintColor);
         input.setHint("/* Start writing your Game Boy program... */");
         input.setBackgroundColor(background);
         input.setPadding(dp(context, 10), dp(context, 12), dp(context, 12), dp(context, 20));

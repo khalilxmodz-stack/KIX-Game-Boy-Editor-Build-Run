@@ -39,10 +39,20 @@ def main():
         smoke_source = temp / "kix_compiler_smoke.c"
         smoke_object = temp / "kix_compiler_smoke.o"
         smoke_rom = temp / "kix_compiler_smoke.gb"
+        smoke_source_again = temp / "kix_compiler_smoke_again.c"
+        smoke_object_again = temp / "kix_compiler_smoke_again.o"
+        smoke_rom_again = temp / "kix_compiler_smoke_again.gb"
         smoke_source.write_text(
             "#include <gb/gb.h>\\n"
             "void main(void) { DISPLAY_ON; SHOW_BKG; "
             "while (1) { wait_vbl_done(); } }\\n",
+            encoding="utf-8",
+        )
+        smoke_source_again.write_text(
+            "#include <gb/gb.h>\\n"
+            "void main(void) { UINT8 keys = 0; DISPLAY_ON; SHOW_BKG; "
+            "while (1) { keys = joypad(); if (keys & J_A) SHOW_SPRITES; "
+            "wait_vbl_done(); } }\\n",
             encoding="utf-8",
         )
         smoke_test = r"""
@@ -52,12 +62,21 @@ const fs = require("fs");
   const source = process.argv[2];
   const object = process.argv[3];
   const rom = process.argv[4];
+  const sourceAgain = process.argv[5];
+  const objectAgain = process.argv[6];
+  const romAgain = process.argv[7];
   const options = { include: [], mbcType: 0, romBanks: 2, ramBanks: 0 };
   await GBDK.compile(source, object, options);
   await GBDK.link([object], rom, options);
   const size = fs.statSync(rom).size;
-  if (size < 0x150) throw new Error("GBDK smoke test ROM is too small: " + size);
-  console.log("GBDK compiler smoke test OK: " + size + " byte ROM");
+  if (size < 0x150) throw new Error("First GBDK smoke ROM is too small: " + size);
+
+  // Run a second full compile/link cycle in the same Node process.
+  await GBDK.compile(sourceAgain, objectAgain, options);
+  await GBDK.link([objectAgain], romAgain, options);
+  const secondSize = fs.statSync(romAgain).size;
+  if (secondSize < 0x150) throw new Error("Second GBDK smoke ROM is too small: " + secondSize);
+  console.log("GBDK repeat-build smoke test OK: " + size + " + " + secondSize + " byte ROMs");
 })().catch(function (error) {
   console.error(error && error.stack ? error.stack : error);
   process.exit(1);
@@ -68,6 +87,7 @@ const fs = require("fs");
                 "node", "-e", smoke_test,
                 str(package_root / "dist" / "index.js"),
                 str(smoke_source), str(smoke_object), str(smoke_rom),
+                str(smoke_source_again), str(smoke_object_again), str(smoke_rom_again),
             ],
             cwd=temp,
             check=True,

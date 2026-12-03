@@ -7,6 +7,12 @@ var modules = {};
 var readyNames = {};
 var readyCount = 0;
 var compilerReady = false;
+var loadingPromise = null;
+var loadingResolve = null;
+var loadingReject = null;
+var loadingTimeout = null;
+var generation = 0;
+var startupNotified = false;
 var busy = false;
 var resourceManifest = null;
 var resourceCache = {};
@@ -29,45 +35,117 @@ function fail(error) {
     androidCall("onCompilerError", String(error));
 }
 
-function frameFor(name) {
+function destroyCompilerModules() {
+    if (loadingTimeout) {
+        clearTimeout(loadingTimeout);
+        loadingTimeout = null;
+    }
+    moduleNames.forEach(function (name) {
+        var frame = moduleFrames[name];
+        if (frame) {
+            try {
+                frame.src = "about:blank";
+                if (frame.parentNode) frame.parentNode.removeChild(frame);
+            } catch (error) { }
+        }
+    });
+    moduleFrames = {};
+    modules = {};
+    readyNames = {};
+    readyCount = 0;
+    compilerReady = false;
+    loadingPromise = null;
+    loadingResolve = null;
+    loadingReject = null;
+}
+
+function frameFor(name, currentGeneration) {
     var frame = document.createElement("iframe");
     frame.style.display = "none";
     frame.setAttribute("aria-hidden", "true");
-    frame.src = "runtime.html?name=" + encodeURIComponent(name);
-    document.body.appendChild(frame);
+    frame.setAttribute("data-module", name);
+    frame.setAttribute("data-generation", String(currentGeneration));
+    frame.src = "runtime.html?name=" + encodeURIComponent(name)
+        + "&generation=" + encodeURIComponent(String(currentGeneration));
     moduleFrames[name] = frame;
+    document.body.appendChild(frame);
+}
+
+function loadCompilerModules() {
+    if (compilerReady && readyCount === moduleNames.length) {
+        return Promise.resolve();
+    }
+    if (loadingPromise) return loadingPromise;
+
+    generation += 1;
+    var currentGeneration = generation;
+    loadingPromise = new Promise(function (resolve, reject) {
+        loadingResolve = resolve;
+        loadingReject = reject;
+        loadingTimeout = setTimeout(function () {
+            loadingTimeout = null;
+            if (loadingReject) {
+                var rejectLoad = loadingReject;
+                loadingResolve = null;
+                loadingReject = null;
+                loadingPromise = null;
+                rejectLoad(new Error("Timed out while loading GBDK WebAssembly compiler modules."));
+            }
+        }, 45000);
+        moduleNames.forEach(function (name) {
+            frameFor(name, currentGeneration);
+        });
+    });
+    return loadingPromise;
 }
 
 window.addEventListener("message", function (event) {
     var data = event.data || {};
     if (!data.kind || !data.name) return;
 
+    var frame = moduleFrames[data.name];
+    if (!frame || event.source !== frame.contentWindow) return;
+
     if (data.kind === "ready") {
         try {
-            var frame = moduleFrames[data.name];
-            var module = frame && frame.contentWindow && frame.contentWindow.Module;
+            var module = frame.contentWindow.Module;
             if (!module) throw new Error("Runtime module did not expose its Emscripten Module");
             modules[data.name] = module;
             if (!readyNames[data.name]) {
                 readyNames[data.name] = true;
                 readyCount += 1;
             }
-            log("[RUNTIME] " + data.name + " ready");
+            log("[RUNTIME] " + data.name + " ready (" + readyCount + "/" + moduleNames.length + ")");
             if (readyCount === moduleNames.length && !compilerReady) {
                 compilerReady = true;
-                androidCall("onCompilerReady", "GBDK Emscripten 1.0.2");
+                if (loadingTimeout) {
+                    clearTimeout(loadingTimeout);
+                    loadingTimeout = null;
+                }
+                if (!startupNotified) {
+                    startupNotified = true;
+                    androidCall("onCompilerReady", "GBDK Emscripten 1.0.2");
+                }
+                if (loadingResolve) loadingResolve();
+                loadingResolve = null;
+                loadingReject = null;
             }
         } catch (error) {
+            if (loadingReject) loadingReject(error);
+            loadingResolve = null;
+            loadingReject = null;
             fail(error && error.message ? error.message : error);
         }
     } else if (data.kind === "log") {
         log("[" + data.name + "] " + data.value);
     } else if (data.kind === "runtime-error") {
-        fail(data.name + ": " + data.value);
+        var message = data.name + ": " + data.value;
+        if (loadingReject) loadingReject(new Error(message));
+        loadingResolve = null;
+        loadingReject = null;
+        fail(message);
     }
 });
-
-moduleNames.forEach(frameFor);
 
 function ensureDirectory(module, path) {
     var parts = path.split("/").filter(Boolean);
@@ -159,16 +237,14 @@ window.compileSource = async function (source) {
         fail("A build is already running.");
         return;
     }
-    if (!compilerReady || readyCount !== moduleNames.length) {
-        fail("GBDK WebAssembly modules are still loading. Wait until the compiler status says READY.");
-        return;
-    }
 
     busy = true;
     var started = Date.now();
+    var buildSucceeded = false;
     try {
-        log("GBDK Emscripten " + "1.0.2" + " / GBZ80 target");
-        log("[BUILD] Preparing C source and GBDK libraries...");
+        log("GBDK Emscripten 1.0.2 / GBZ80 target");
+        log("[BUILD] Starting a clean compiler session...");
+        await loadCompilerModules();
 
         var manifest = await loadResources();
         var headerData = await Promise.all(manifest.headers.map(function (path) {
@@ -182,6 +258,10 @@ window.compileSource = async function (source) {
         var compiler = modules.sdcc;
         var assembler = modules["as-gbz80"];
         var linker = modules["link-gbz80"];
+
+        if (!preprocessor || !compiler || !assembler || !linker) {
+            throw new Error("A GBDK compiler module is missing from this clean session.");
+        }
 
         manifest.headers.forEach(function (path, index) {
             writeVirtualFile(preprocessor, "/gbdk/" + path, headerData[index]);
@@ -253,14 +333,27 @@ window.compileSource = async function (source) {
         if (!rom || rom.length < 0x150) throw new Error("The compiler produced an invalid or incomplete ROM.");
         log("[BUILD] ROM created: " + rom.length + " bytes");
         log("[BUILD] Completed in " + (Date.now() - started) + " ms");
+        buildSucceeded = true;
         androidCall("onCompilerSuccess", toBase64(rom), "GBDK Emscripten 1.0.2");
     } catch (error) {
         var message = error && error.message ? error.message : String(error);
         log("[BUILD ERROR] " + message);
         fail(message);
     } finally {
+        // Each Build gets brand-new Emscripten runtimes and a fresh virtual filesystem.
+        // Destroying the iframes releases the old heap and prevents SDCC state leaking into the next build.
+        destroyCompilerModules();
         busy = false;
+        log(buildSucceeded ? "[BUILD] Compiler session cleaned." : "[BUILD] Failed session cleaned.");
     }
 };
+
+ensureModulesReadyAtStartup();
+
+function ensureModulesReadyAtStartup() {
+    loadCompilerModules().catch(function (error) {
+        fail(error && error.message ? error.message : error);
+    });
+}
 
 })();

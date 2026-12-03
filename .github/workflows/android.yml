@@ -49,6 +49,10 @@ jobs:
       - name: Prepare GBDK WebAssembly compiler assets
         run: python3 scripts/prepare_compiler.py
 
+      - name: Validate compiler JavaScript
+        run: |
+          node --check app/src/main/assets/compiler/compiler.js
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:

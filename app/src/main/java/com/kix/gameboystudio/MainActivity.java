@@ -49,7 +49,36 @@ public class MainActivity extends Activity {
     private boolean highlighting = false;
     private boolean lineNumbers = true;
     private boolean turboTheme = true;
+    private String themeId = "turbo";
     private boolean wordWrap = false;
+    private int menuBarColor;
+    private int toolBarColor;
+    private int buttonColor;
+    private int buttonBorderColor;
+    private int gutterColor;
+    private int hintColor;
+    private int outputBackgroundColor;
+    private int outputTextColor;
+    private int statusBackgroundColor;
+    private int statusTextColor;
+    private int completionBackgroundColor;
+    private int completionBarBackgroundColor;
+    private HorizontalScrollView completionScroll;
+    private LinearLayout completionItems;
+    private static final String[] COMPLETION_SYMBOLS = {
+            "DISPLAY_ON", "DISPLAY_OFF", "SHOW_BKG", "HIDE_BKG", "SHOW_WIN", "HIDE_WIN",
+            "SHOW_SPRITES", "HIDE_SPRITES", "SPRITES_8x8", "SPRITES_8x16",
+            "wait_vbl_done", "joypad", "waitpad", "J_A", "J_B", "J_START", "J_SELECT",
+            "J_UP", "J_DOWN", "J_LEFT", "J_RIGHT", "set_bkg_data", "set_bkg_tiles",
+            "set_win_data", "set_win_tiles", "set_sprite_data", "set_sprite_tile",
+            "move_sprite", "move_sprite_abs", "scroll_bkg", "scroll_win",
+            "set_palette", "set_bkg_palette", "set_sprite_palette",
+            "UINT8", "UINT16", "INT8", "INT16", "BYTE", "UBYTE",
+            "void", "char", "int", "unsigned", "const", "static", "struct",
+            "if", "else", "for", "while", "switch", "return", "sizeof",
+            "printf", "sprintf", "memcpy", "memset", "strlen", "rand",
+            "main", "main(void)"
+    };
     private float fontSize = 14f;
     private int navy = 0xFF000080;
     private int deepBlue = 0xFF000060;
@@ -68,7 +97,9 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences("kix_editor", MODE_PRIVATE);
-        turboTheme = prefs.getBoolean("turbo_theme", true);
+        themeId = prefs.getString("theme_id",
+                prefs.getBoolean("turbo_theme", true) ? "turbo" : "dark");
+        turboTheme = "turbo".equals(themeId);
         lineNumbers = prefs.getBoolean("line_numbers", true);
         wordWrap = prefs.getBoolean("word_wrap", false);
         fontSize = prefs.getFloat("font_size", 14f);
@@ -86,25 +117,134 @@ public class MainActivity extends Activity {
         updateFileTitle();
         applySyntaxHighlighting();
         updateStatus();
-        printOutput("KIX Game Boy Studio 1.2.0\nTurbo C style editor ready.\nTarget: Nintendo Game Boy DMG / GBZ80\n");
+        printOutput("KIX Game Boy Studio 1.3.0\nTurbo C style editor ready.\nTarget: Nintendo Game Boy DMG / GBZ80\nAuto-complete and six themes enabled.\n");
     }
 
     private void applyPalette() {
-        if (turboTheme) {
-            navy = 0xFF000080;
-            deepBlue = 0xFF000060;
-            cyan = 0xFF00FFFF;
-            white = 0xFFFFFFFF;
-            yellow = 0xFFFFFF55;
-            menuText = 0xFF000040;
-        } else {
-            navy = 0xFF171A26;
-            deepBlue = 0xFF10131D;
-            cyan = 0xFF80D8FF;
-            white = 0xFFE8ECF5;
-            yellow = 0xFFFFD166;
-            menuText = 0xFF172033;
+        switch (themeId) {
+            case "dark":
+                navy = 0xFF171A26;
+                deepBlue = 0xFF10131D;
+                cyan = 0xFF80D8FF;
+                white = 0xFFE8ECF5;
+                yellow = 0xFFFFD166;
+                menuText = 0xFFE8ECF5;
+                menuBarColor = 0xFF31415E;
+                toolBarColor = 0xFF20283B;
+                buttonColor = 0xFF303B55;
+                buttonBorderColor = 0xFF6C7895;
+                gutterColor = 0xFF10131D;
+                hintColor = 0xFF9AA7C8;
+                outputBackgroundColor = 0xFF080C12;
+                outputTextColor = 0xFFC8E6C9;
+                statusBackgroundColor = 0xFF263D50;
+                statusTextColor = 0xFFE8ECF5;
+                completionBackgroundColor = 0xFF20283B;
+                completionBarBackgroundColor = 0xFF10131D;
+                break;
+            case "light":
+                navy = 0xFFF5F7FA;
+                deepBlue = 0xFF243B53;
+                cyan = 0xFF0B7285;
+                white = 0xFF243447;
+                yellow = 0xFFFFC857;
+                menuText = 0xFFFFFFFF;
+                menuBarColor = 0xFF486581;
+                toolBarColor = 0xFF334E68;
+                buttonColor = 0xFF486581;
+                buttonBorderColor = 0xFF829AB1;
+                gutterColor = 0xFFE4EAF1;
+                hintColor = 0xFF627D98;
+                outputBackgroundColor = 0xFFF8FAFC;
+                outputTextColor = 0xFF334155;
+                statusBackgroundColor = 0xFF486581;
+                statusTextColor = 0xFFFFFFFF;
+                completionBackgroundColor = 0xFFE4EAF1;
+                completionBarBackgroundColor = 0xFFF5F7FA;
+                break;
+            case "gameboy":
+                navy = 0xFFEAF2C7;
+                deepBlue = 0xFF31572C;
+                cyan = 0xFF4F772D;
+                white = 0xFF24351D;
+                yellow = 0xFFC5D86D;
+                menuText = 0xFFF5F9E6;
+                menuBarColor = 0xFF4F772D;
+                toolBarColor = 0xFF31572C;
+                buttonColor = 0xFF4F772D;
+                buttonBorderColor = 0xFF90A955;
+                gutterColor = 0xFFDCE7B0;
+                hintColor = 0xFF6A7A55;
+                outputBackgroundColor = 0xFF172515;
+                outputTextColor = 0xFFC6D98F;
+                statusBackgroundColor = 0xFF4F772D;
+                statusTextColor = 0xFFF5F9E6;
+                completionBackgroundColor = 0xFFDCE7B0;
+                completionBarBackgroundColor = 0xFFEAF2C7;
+                break;
+            case "ocean":
+                navy = 0xFF102A43;
+                deepBlue = 0xFF0B1F33;
+                cyan = 0xFF2EC4B6;
+                white = 0xFFD9EAF2;
+                yellow = 0xFFFFBF69;
+                menuText = 0xFFEAF4F4;
+                menuBarColor = 0xFF16697A;
+                toolBarColor = 0xFF0B3C49;
+                buttonColor = 0xFF16697A;
+                buttonBorderColor = 0xFF2EC4B6;
+                gutterColor = 0xFF0B1F33;
+                hintColor = 0xFF7FA6B8;
+                outputBackgroundColor = 0xFF071B26;
+                outputTextColor = 0xFFB5EAD7;
+                statusBackgroundColor = 0xFF16697A;
+                statusTextColor = 0xFFEAF4F4;
+                completionBackgroundColor = 0xFF0B3C49;
+                completionBarBackgroundColor = 0xFF102A43;
+                break;
+            case "purple":
+                navy = 0xFF211B2B;
+                deepBlue = 0xFF160F24;
+                cyan = 0xFFCDB4DB;
+                white = 0xFFF8F0FF;
+                yellow = 0xFFFFC6FF;
+                menuText = 0xFFF8F0FF;
+                menuBarColor = 0xFF5A3E70;
+                toolBarColor = 0xFF38264A;
+                buttonColor = 0xFF5A3E70;
+                buttonBorderColor = 0xFFCDB4DB;
+                gutterColor = 0xFF160F24;
+                hintColor = 0xFFAA94BD;
+                outputBackgroundColor = 0xFF130D1B;
+                outputTextColor = 0xFFE2D1F9;
+                statusBackgroundColor = 0xFF5A3E70;
+                statusTextColor = 0xFFF8F0FF;
+                completionBackgroundColor = 0xFF38264A;
+                completionBarBackgroundColor = 0xFF211B2B;
+                break;
+            case "turbo":
+            default:
+                navy = 0xFF000080;
+                deepBlue = 0xFF000060;
+                cyan = 0xFF00FFFF;
+                white = 0xFFFFFFFF;
+                yellow = 0xFFFFFF55;
+                menuText = 0xFF000040;
+                menuBarColor = 0xFF00AAAA;
+                toolBarColor = 0xFF000066;
+                buttonColor = 0xFF0000A0;
+                buttonBorderColor = 0xFF00BFBF;
+                gutterColor = 0xFF000060;
+                hintColor = 0xFF9AA7C8;
+                outputBackgroundColor = 0xFF050505;
+                outputTextColor = 0xFFBFE8BF;
+                statusBackgroundColor = 0xFF008080;
+                statusTextColor = 0xFFFFFFFF;
+                completionBackgroundColor = 0xFF000066;
+                completionBarBackgroundColor = 0xFF000080;
+                break;
         }
+        turboTheme = "turbo".equals(themeId);
     }
 
     private void buildInterface() {
@@ -125,12 +265,12 @@ public class MainActivity extends Activity {
         titleBar.addView(text("  GAME BOY STUDIO", 14, white, true));
         View spacer = new View(this);
         titleBar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1));
-        titleBar.addView(text("1.1", 11, yellow, true));
+        titleBar.addView(text("1.3", 11, yellow, true));
         root.addView(titleBar, new LinearLayout.LayoutParams(-1, dp(44)));
 
         HorizontalScrollView menusScroll = new HorizontalScrollView(this);
         menusScroll.setHorizontalScrollBarEnabled(false);
-        menusScroll.setBackgroundColor(turboTheme ? 0xFF00AAAA : 0xFF31415E);
+        menusScroll.setBackgroundColor(menuBarColor);
         LinearLayout menus = new LinearLayout(this);
         menus.setOrientation(LinearLayout.HORIZONTAL);
         String[] menuNames = {"File", "Edit", "Search", "Run", "Options", "Help"};
@@ -146,7 +286,7 @@ public class MainActivity extends Activity {
 
         HorizontalScrollView toolsScroll = new HorizontalScrollView(this);
         toolsScroll.setHorizontalScrollBarEnabled(false);
-        toolsScroll.setBackgroundColor(turboTheme ? 0xFF000066 : 0xFF20283B);
+        toolsScroll.setBackgroundColor(toolBarColor);
         LinearLayout tools = new LinearLayout(this);
         tools.setPadding(dp(5), dp(5), dp(5), dp(5));
         tools.setGravity(Gravity.CENTER_VERTICAL);
@@ -170,7 +310,18 @@ public class MainActivity extends Activity {
         editorHeader.addView(text("C  |  GBDK", 11, cyan, true));
         root.addView(editorHeader, new LinearLayout.LayoutParams(-1, dp(30)));
 
-        editor = new CodeEditorView(this, navy, white, cyan);
+        completionScroll = new HorizontalScrollView(this);
+        completionScroll.setHorizontalScrollBarEnabled(false);
+        completionScroll.setBackgroundColor(completionBarBackgroundColor);
+        completionScroll.setVisibility(View.GONE);
+        completionItems = new LinearLayout(this);
+        completionItems.setOrientation(LinearLayout.HORIZONTAL);
+        completionItems.setGravity(Gravity.CENTER_VERTICAL);
+        completionItems.setPadding(dp(5), dp(3), dp(5), dp(3));
+        completionScroll.addView(completionItems);
+        root.addView(completionScroll, new LinearLayout.LayoutParams(-1, dp(36)));
+
+        editor = new CodeEditorView(this, navy, white, cyan, gutterColor, hintColor);
         editor.setLineNumbersVisible(lineNumbers);
         editor.setFontSize(fontSize);
         editor.input.setHorizontallyScrolling(!wordWrap);
@@ -180,6 +331,7 @@ public class MainActivity extends Activity {
                 if (!highlighting) {
                     applySyntaxHighlighting();
                     updateStatus();
+                    updateAutoComplete();
                 }
             }
             @Override public void afterTextChanged(android.text.Editable s) { }
@@ -192,12 +344,15 @@ public class MainActivity extends Activity {
             }
             return false;
         });
-        editor.input.setOnClickListener(v -> updateStatus());
+        editor.input.setOnClickListener(v -> {
+            updateStatus();
+            updateAutoComplete();
+        });
         root.addView(editor, new LinearLayout.LayoutParams(-1, 0, 1));
 
         LinearLayout outputPanel = new LinearLayout(this);
         outputPanel.setOrientation(LinearLayout.VERTICAL);
-        outputPanel.setBackgroundColor(0xFF050505);
+        outputPanel.setBackgroundColor(outputBackgroundColor);
         LinearLayout outputHeader = new LinearLayout(this);
         outputHeader.setGravity(Gravity.CENTER_VERTICAL);
         outputHeader.setBackgroundColor(deepBlue);
@@ -211,7 +366,7 @@ public class MainActivity extends Activity {
         outputHeader.addView(clear);
         clear.setOnClickListener(v -> outputText.setText(""));
         outputPanel.addView(outputHeader);
-        outputText = text("", 11, 0xFFBFE8BF, false);
+        outputText = text("", 11, outputTextColor, false);
         outputText.setTypeface(Typeface.MONOSPACE);
         outputText.setGravity(Gravity.TOP | Gravity.START);
         outputText.setPadding(dp(9), dp(6), dp(9), dp(6));
@@ -220,9 +375,9 @@ public class MainActivity extends Activity {
         outputPanel.addView(outputScroll, new LinearLayout.LayoutParams(-1, dp(85)));
         root.addView(outputPanel);
 
-        statusLine = text("Ln 1  Col 1  INS  UTF-8", 10, white, true);
+        statusLine = text("Ln 1  Col 1  INS  UTF-8", 10, statusTextColor, true);
         statusLine.setPadding(dp(9), dp(6), dp(9), dp(6));
-        statusLine.setBackgroundColor(0xFF008080);
+        statusLine.setBackgroundColor(statusBackgroundColor);
         root.addView(statusLine);
 
         LinearLayout functionKeys = new LinearLayout(this);
@@ -250,8 +405,8 @@ public class MainActivity extends Activity {
         button.setGravity(Gravity.CENTER);
         button.setPadding(dp(10), dp(8), dp(10), dp(8));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(turboTheme ? 0xFF0000A0 : 0xFF303B55);
-        bg.setStroke(dp(1), turboTheme ? 0xFF00BFBF : 0xFF6C7895);
+        bg.setColor(buttonColor);
+        bg.setStroke(dp(1), buttonBorderColor);
         bg.setCornerRadius(dp(3));
         button.setBackground(bg);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(34));
@@ -277,7 +432,7 @@ public class MainActivity extends Activity {
                 items = new String[]{"Build", "Run ROM / Inspect...", "Import ROM..."};
                 break;
             case "Options":
-                items = new String[]{"Font size", "Toggle line numbers", "Toggle word wrap", "Turbo C theme", "Modern dark theme"};
+                items = new String[]{"Font size", "Toggle line numbers", "Toggle word wrap", "Themes..."};
                 break;
             default:
                 items = new String[]{"GBDK API help", "Keyboard shortcuts", "About KIX Game Boy Studio"};
@@ -317,17 +472,40 @@ public class MainActivity extends Activity {
                 prefs.edit().putBoolean("word_wrap", wordWrap).apply();
                 editor.input.setHorizontallyScrolling(!wordWrap);
                 break;
-            case "Turbo C theme": setTheme(true); break;
-            case "Modern dark theme": setTheme(false); break;
+            case "Themes...": showThemeDialog(); break;
             case "GBDK API help": showApiHelp(); break;
             case "Keyboard shortcuts": showShortcuts(); break;
             case "About KIX Game Boy Studio": showAbout(); break;
         }
     }
 
-    private void setTheme(boolean classic) {
-        turboTheme = classic;
-        prefs.edit().putBoolean("turbo_theme", classic).apply();
+    private void showThemeDialog() {
+        String[] labels = {
+                "Turbo C Classic", "Modern Dark", "Light Paper",
+                "Game Boy Green", "Ocean Blue", "Midnight Purple"
+        };
+        String[] ids = {"turbo", "dark", "light", "gameboy", "ocean", "purple"};
+        int selected = 0;
+        for (int i = 0; i < ids.length; i++) {
+            if (ids[i].equals(themeId)) selected = i;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Choose editor theme")
+                .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                    dialog.dismiss();
+                    setTheme(ids[which]);
+                })
+                .setNegativeButton("CLOSE", null)
+                .show();
+    }
+
+    private void setTheme(String id) {
+        themeId = id;
+        turboTheme = "turbo".equals(id);
+        prefs.edit()
+                .putString("theme_id", id)
+                .putBoolean("turbo_theme", turboTheme)
+                .apply();
         recreate();
     }
 
@@ -547,6 +725,86 @@ public class MainActivity extends Activity {
                 }).show();
     }
 
+    private boolean isIdentifierCharacter(char value) {
+        return value == '_' || Character.isLetterOrDigit(value);
+    }
+
+    private void updateAutoComplete() {
+        if (editor == null || completionItems == null || completionScroll == null) return;
+        String source = editor.input.getText().toString();
+        int cursor = editor.input.getSelectionStart();
+        if (cursor < 0 || cursor > source.length()) {
+            completionScroll.setVisibility(View.GONE);
+            return;
+        }
+
+        int start = cursor;
+        while (start > 0 && isIdentifierCharacter(source.charAt(start - 1))) start--;
+        String prefix = source.substring(start, cursor);
+        if (prefix.length() == 0) {
+            completionScroll.setVisibility(View.GONE);
+            return;
+        }
+
+        int lineStart = cursor == 0 ? -1 : source.lastIndexOf('\n', cursor - 1);
+        String currentLine = source.substring(lineStart + 1, cursor);
+        if (currentLine.contains("//") || currentLine.trim().startsWith("*")) {
+            completionScroll.setVisibility(View.GONE);
+            return;
+        }
+
+        java.util.ArrayList<String> matches = new java.util.ArrayList<>();
+        for (String item : COMPLETION_SYMBOLS) {
+            if (item.regionMatches(true, 0, prefix, 0, prefix.length())
+                    && !item.equalsIgnoreCase(prefix) && !matches.contains(item)) {
+                matches.add(item);
+                if (matches.size() >= 8) break;
+            }
+        }
+
+        completionItems.removeAllViews();
+        if (matches.isEmpty()) {
+            completionScroll.setVisibility(View.GONE);
+            return;
+        }
+
+        TextView label = text("AUTO", 9, cyan, true);
+        label.setGravity(Gravity.CENTER);
+        label.setPadding(dp(7), dp(5), dp(7), dp(5));
+        completionItems.addView(label);
+        for (String match : matches) {
+            TextView chip = text(match, 10, yellow, true);
+            chip.setGravity(Gravity.CENTER);
+            chip.setPadding(dp(9), dp(6), dp(9), dp(6));
+            GradientDrawable shape = new GradientDrawable();
+            shape.setColor(buttonColor);
+            shape.setStroke(dp(1), buttonBorderColor);
+            shape.setCornerRadius(dp(5));
+            chip.setBackground(shape);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(29));
+            params.setMargins(dp(3), 0, dp(3), 0);
+            completionItems.addView(chip, params);
+            chip.setOnClickListener(v -> insertAutoComplete(match));
+        }
+        completionScroll.setVisibility(View.VISIBLE);
+    }
+
+    private void insertAutoComplete(String completion) {
+        if (editor == null) return;
+        android.text.Editable editable = editor.input.getText();
+        int cursor = editor.input.getSelectionStart();
+        if (cursor < 0) cursor = editable.length();
+        cursor = Math.min(cursor, editable.length());
+        int start = cursor;
+        while (start > 0 && isIdentifierCharacter(editable.charAt(start - 1))) start--;
+        editable.replace(start, cursor, completion);
+        int newCursor = start + completion.length();
+        editor.input.setSelection(Math.min(newCursor, editable.length()));
+        editor.input.requestFocus();
+        completionScroll.setVisibility(View.GONE);
+        updateStatus();
+    }
+
     private void showAutocomplete() {
         String[] suggestions = {
                 "void main(void)", "wait_vbl_done();", "DISPLAY_ON;", "DISPLAY_OFF;",
@@ -556,6 +814,7 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("GBDK quick insert").setItems(suggestions, (d, which) -> {
             int start = Math.max(0, editor.input.getSelectionStart());
             editor.input.getText().insert(start, suggestions[which]);
+            editor.input.setSelection(Math.min(start + suggestions[which].length(), editor.input.length()));
         }).show();
     }
 
@@ -583,7 +842,7 @@ public class MainActivity extends Activity {
 
     private void showAbout() {
         new AlertDialog.Builder(this).setTitle("KIX Game Boy Studio")
-                .setMessage("Version 1.2.0\nMade by khalilxmodz™\n\nPortrait Android C IDE with a Turbo C-style editor.\n\nCompiler: GBDK Emscripten 1.0.2 (legacy GBZ80 target), running as WebAssembly in Android WebView. This is not current GBDK-2020 4.x.\n\nEmulator: Peanut-GB, original DMG mode. Audio and Game Boy Color are not included in this build.")
+                .setMessage("Version 1.3.0\nMade by khalilxmodz™\n\nPortrait Android C IDE with a Turbo C-style editor.\n\nFeatures: live C/GBDK autocomplete and six selectable themes.\n\nCompiler: GBDK Emscripten 1.0.2 (legacy GBZ80 target), running as WebAssembly in Android WebView. This is not current GBDK-2020 4.x.\n\nEmulator: Peanut-GB, original DMG mode. Audio and Game Boy Color are not included in this build.")
                 .setPositiveButton("OK", null).show();
     }
 

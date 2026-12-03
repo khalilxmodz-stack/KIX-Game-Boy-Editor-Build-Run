@@ -21,6 +21,7 @@ Important compatibility note:
 - This is a **legacy GBZ80-targeting GBDK build**, not the current GBDK-2020 4.x / SM83 toolchain.
 - It is a first working compiler integration for classic Game Boy C projects. Newer GBDK-2020-only APIs, modern SM83-specific features and Game Boy Color development are not promised.
 - The Emscripten compiler package is not a native Linux executable, so no Linux binary is run on Android.
+- Every Build creates fresh SDCC, assembler and linker WebAssembly runtimes in isolated iframes, then destroys them after completion. This resets their virtual filesystems and WebAssembly heaps to avoid stale state on repeated builds.
 - The compiler package is staged by `scripts/prepare_compiler.py` during GitHub Actions and included in the APK assets. The generated compiler assets are intentionally not checked into the repository.
 
 Upstream compiler project: https://github.com/chrismaltby/gbdk-emscripten
