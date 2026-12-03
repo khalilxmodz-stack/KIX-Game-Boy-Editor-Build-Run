@@ -1,41 +1,59 @@
 # KIX Game Boy Studio
 
-A portrait Android C editor for Nintendo Game Boy development, designed around the classic Turbo C IDE appearance.
+A portrait Android C editor for Nintendo Game Boy development, with a classic Turbo C-inspired interface.
 
-## Current prototype
+## Editor
 
-- Portrait Android interface, not a handheld-console-shaped UI.
+- Portrait-only Android interface (not a handheld-console-shaped app).
 - Turbo C-inspired blue workspace, menu bar, toolbar, line gutter and function-key strip.
 - C syntax highlighting for common C and GBDK tokens.
 - Open and save C/header/text files through Android's Storage Access Framework.
-- Local project creation with main.c, Makefile and a README.
+- Local project creation with main.c, Makefile and README.
 - Starter examples for Hello World, button input and background tiles.
-- Find, go-to-line, quick GBDK API insertion, font size, line numbers and word wrap.
+- Find, go-to-line, GBDK quick insert, font size, line numbers and word wrap.
 - Local draft recovery.
-- Game Boy ROM header inspector.
-- GitHub Actions workflow for building a debug APK.
 
-## Build status
+## Embedded emulator
 
-The Build command checks for an Android-compatible GBDK compiler at:
+The app integrates the MIT-licensed Peanut-GB C99 emulator core through JNI.
 
-    files/toolchain/gbdk/bin/lcc
+- Original Nintendo Game Boy (DMG) emulation.
+- Native ARMv7 and ARM64 builds.
+- 160x144 frame output rendered in the Android activity.
+- Touch controls: D-pad, A, B, Select, Start.
+- Reset and pause/resume controls.
+- Battery-backed cartridge RAM is stored in the app's private files directory.
+- ROM header and supported cartridge validation are handled by the core.
 
-The current APK workflow does not package that compiler yet. Official GBDK Linux ARM64 binaries are not automatically Android/Bionic executables, so the app reports the missing toolchain instead of claiming that a ROM was built.
+Limitations:
+- This core targets original DMG Game Boy. It is not a Game Boy Color (CGB) emulator.
+- The current integration disables audio. Video and controls are implemented.
+- Emulator compatibility depends on Peanut-GB's supported mapper list and emulation accuracy.
 
-The Run/ROM action currently inspects a selected .gb / .gbc ROM header. A real embedded emulator core is a separate integration step and is not falsely represented as working in this prototype.
+Upstream: https://github.com/deltabeard/Peanut-GB
+License: see third_party/Peanut-GB/LICENSE and the notice at the top of the vendored header.
 
-## Build the Android APK
+## GBDK compiler status
 
-The GitHub Actions workflow runs on every push to main and can also be started manually. Download the KIX-Game-Boy-Studio-debug artifact from the completed workflow.
+The GBDK/SDCC compiler is not yet packaged in this Android APK. The Build command remains explicit about that and does not create a fake ROM. The compiler toolchain is being handled as a separate native Android port, because GBDK's desktop Linux executables are not Android/Bionic executables.
+
+## Android build
+
+The GitHub Actions workflow installs Android NDK 27.2.12479018 and CMake 3.22.1, then builds the debug APK with both:
+- armeabi-v7a
+- arm64-v8a
+
+Download the `KIX-Game-Boy-Studio-debug` artifact from the completed Android APK workflow.
 
 ## Target
 
 - Android portrait UI
 - Minimum Android API 23
 - Java 17
+- Android NDK / CMake
 - GBDK-2020 C projects
 
 ## Credits
 
-Made by **khalilxmodz™**.
+- App: **khalilxmodz™**
+- Emulator core: **Peanut-GB** by Mahyar Koshkouei, with SameBoy-derived portions credited in the upstream header.

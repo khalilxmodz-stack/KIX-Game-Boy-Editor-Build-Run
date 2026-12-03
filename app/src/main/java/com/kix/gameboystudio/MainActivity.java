@@ -408,7 +408,7 @@ public class MainActivity extends Activity {
                 printOutput("Save As failed: " + e.getMessage() + "\n");
             }
         } else if (requestCode == OPEN_ROM) {
-            inspectRom(uri);
+            launchEmulator(uri);
         }
     }
 
@@ -613,6 +613,19 @@ public class MainActivity extends Activity {
         intent.setType("*/*");
         intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/octet-stream", "application/x-gameboy-rom"});
         startActivityForResult(intent, OPEN_ROM);
+    }
+
+    private void launchEmulator(Uri uri) {
+        try {
+            Intent intent = new Intent(this, EmulatorActivity.class);
+            intent.setData(uri);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(intent);
+            printOutput("Launching embedded Game Boy emulator...\n");
+        } catch (Exception e) {
+            printOutput("Could not launch emulator: " + e.getMessage() + "\n");
+            Toast.makeText(this, "Emulator could not be opened", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void inspectRom(Uri uri) {
