@@ -1,17 +1,29 @@
 # KIX Game Boy Studio
 
-A portrait Android C editor for Nintendo Game Boy development, with a classic Turbo C-inspired interface.
+A portrait Android C IDE for Nintendo Game Boy homebrew, with a classic Turbo C-inspired editor.
 
 ## Editor
 
-- Portrait-only Android interface (not a handheld-console-shaped app).
+- Portrait-only Android interface, sized like a normal phone app.
 - Turbo C-inspired blue workspace, menu bar, toolbar, line gutter and function-key strip.
-- C syntax highlighting for common C and GBDK tokens.
-- Open and save C/header/text files through Android's Storage Access Framework.
-- Local project creation with main.c, Makefile and README.
+- C syntax highlighting and line numbers.
+- Open and save source files through Android's Storage Access Framework.
+- Local project creation with `main.c`, Makefile and README.
 - Starter examples for Hello World, button input and background tiles.
 - Find, go-to-line, GBDK quick insert, font size, line numbers and word wrap.
 - Local draft recovery.
+
+## GBDK compiler
+
+The APK build workflow downloads and packages **GBDK Emscripten 1.0.2** into the app. Its preprocessor, SDCC compiler, GBZ80 assembler and linker run as WebAssembly modules inside Android WebView; the Build command produces a `.gb` ROM locally and offers Run or Export.
+
+Important compatibility note:
+- This is a **legacy GBZ80-targeting GBDK build**, not the current GBDK-2020 4.x / SM83 toolchain.
+- It is a first working compiler integration for classic Game Boy C projects. Newer GBDK-2020-only APIs, modern SM83-specific features and Game Boy Color development are not promised.
+- The Emscripten compiler package is not a native Linux executable, so no Linux binary is run on Android.
+- The compiler package is staged by `scripts/prepare_compiler.py` during GitHub Actions and included in the APK assets. The generated compiler assets are intentionally not checked into the repository.
+
+Upstream compiler project: https://github.com/chrismaltby/gbdk-emscripten
 
 ## Embedded emulator
 
@@ -20,40 +32,38 @@ The app integrates the MIT-licensed Peanut-GB C99 emulator core through JNI.
 - Original Nintendo Game Boy (DMG) emulation.
 - Native ARMv7 and ARM64 builds.
 - 160x144 frame output rendered in the Android activity.
-- Touch controls: D-pad, A, B, Select, Start.
+- Touch controls: D-pad, A, B, Select and Start.
 - Reset and pause/resume controls.
 - Battery-backed cartridge RAM is stored in the app's private files directory.
-- ROM header and supported cartridge validation are handled by the core.
+- Built ROMs can be launched directly in the embedded emulator or exported as `.gb`.
 
-Limitations:
-- This core targets original DMG Game Boy. It is not a Game Boy Color (CGB) emulator.
-- The current integration disables audio. Video and controls are implemented.
-- Emulator compatibility depends on Peanut-GB's supported mapper list and emulation accuracy.
+Current emulator limits:
+- DMG mode only; not a Game Boy Color emulator.
+- Audio is disabled in this build.
+- Compatibility is limited to cartridge types supported by Peanut-GB.
 
-Upstream: https://github.com/deltabeard/Peanut-GB
-License: see third_party/Peanut-GB/LICENSE and the notice at the top of the vendored header.
-
-## GBDK compiler status
-
-The GBDK/SDCC compiler is not yet packaged in this Android APK. The Build command remains explicit about that and does not create a fake ROM. The compiler toolchain is being handled as a separate native Android port, because GBDK's desktop Linux executables are not Android/Bionic executables.
+Upstream emulator: https://github.com/deltabeard/Peanut-GB  
+License: `third_party/Peanut-GB/LICENSE`
 
 ## Android build
 
-The GitHub Actions workflow installs Android NDK 27.2.12479018 and CMake 3.22.1, then builds the debug APK with both:
-- armeabi-v7a
-- arm64-v8a
+GitHub Actions installs Android NDK 27.2.12479018 and CMake 3.22.1, stages the GBDK WebAssembly compiler assets, and builds the debug APK with both:
+- `armeabi-v7a`
+- `arm64-v8a`
 
 Download the `KIX-Game-Boy-Studio-debug` artifact from the completed Android APK workflow.
 
 ## Target
 
-- Android portrait UI
-- Minimum Android API 23
+- Portrait Android UI, minimum API 23
 - Java 17
+- AndroidX WebKit
 - Android NDK / CMake
-- GBDK-2020 C projects
+- GBDK Emscripten legacy GBZ80 compiler
+- Peanut-GB DMG emulator
 
 ## Credits
 
 - App: **khalilxmodz™**
-- Emulator core: **Peanut-GB** by Mahyar Koshkouei, with SameBoy-derived portions credited in the upstream header.
+- Compiler: **GBDK Emscripten** and SDCC; see `app/src/main/assets/compiler/THIRD_PARTY_NOTICES.txt` and `SDCC-COPYING` inside the APK assets.
+- Emulator: **Peanut-GB** by Mahyar Koshkouei, with additional upstream attributions in its header and license.

@@ -36,6 +36,7 @@ public class MainActivity extends Activity {
     private static final int OPEN_SOURCE = 100;
     private static final int SAVE_SOURCE = 101;
     private static final int OPEN_ROM = 102;
+    private static final int SAVE_ROM = 103;
 
     private LinearLayout root;
     private CodeEditorView editor;
@@ -57,6 +58,11 @@ public class MainActivity extends Activity {
     private int yellow = 0xFFFFFF55;
     private int menuText = 0xFF000040;
     private SharedPreferences prefs;
+    private GBDKCompiler compiler;
+    private File lastBuiltRom;
+    private byte[] lastBuiltRomBytes;
+    private byte[] pendingRom;
+    private boolean buildInProgress = false;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -68,6 +74,7 @@ public class MainActivity extends Activity {
         fontSize = prefs.getFloat("font_size", 14f);
         applyPalette();
         buildInterface();
+        initializeCompiler();
 
         String draft = prefs.getString("draft", null);
         if (draft != null && !draft.isEmpty()) {
@@ -79,7 +86,7 @@ public class MainActivity extends Activity {
         updateFileTitle();
         applySyntaxHighlighting();
         updateStatus();
-        printOutput("KIX Game Boy Studio 1.0.0\nTurbo C style editor ready.\nTarget: Nintendo Game Boy / GBDK-2020\n");
+        printOutput("KIX Game Boy Studio 1.2.0\nTurbo C style editor ready.\nTarget: Nintendo Game Boy DMG / GBZ80\n");
     }
 
     private void applyPalette() {
@@ -118,7 +125,7 @@ public class MainActivity extends Activity {
         titleBar.addView(text("  GAME BOY STUDIO", 14, white, true));
         View spacer = new View(this);
         titleBar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1));
-        titleBar.addView(text("1.0", 11, yellow, true));
+        titleBar.addView(text("1.1", 11, yellow, true));
         root.addView(titleBar, new LinearLayout.LayoutParams(-1, dp(44)));
 
         HorizontalScrollView menusScroll = new HorizontalScrollView(this);
@@ -147,7 +154,7 @@ public class MainActivity extends Activity {
         addTool(tools, "OPEN", this::openSourcePicker);
         addTool(tools, "SAVE", this::saveCurrent);
         addTool(tools, "BUILD", this::buildProject);
-        addTool(tools, "RUN", this::openRomPicker);
+        addTool(tools, "RUN", this::runEmulator);
         addTool(tools, "API", this::showApiHelp);
         toolsScroll.addView(tools);
         root.addView(toolsScroll);
@@ -409,6 +416,21 @@ public class MainActivity extends Activity {
             }
         } else if (requestCode == OPEN_ROM) {
             launchEmulator(uri);
+        } else if (requestCode == SAVE_ROM) {
+            try {
+                if (pendingRom == null) throw new IllegalStateException("No built ROM is ready");
+                try (OutputStream output = getContentResolver().openOutputStream(uri, "wt")) {
+                    if (output == null) throw new IllegalStateException("Cannot open export destination");
+                    output.write(pendingRom);
+                    output.flush();
+                }
+                printOutput("[EXPORT] ROM saved: " + queryDisplayName(uri) + "\n");
+                Toast.makeText(this, "ROM exported", Toast.LENGTH_SHORT).show();
+            } catch (Exception e) {
+                printOutput("[EXPORT ERROR] " + e.getMessage() + "\n");
+            } finally {
+                pendingRom = null;
+            }
         }
     }
 
@@ -561,49 +583,88 @@ public class MainActivity extends Activity {
 
     private void showAbout() {
         new AlertDialog.Builder(this).setTitle("KIX Game Boy Studio")
-                .setMessage("Version 1.0.0\nMade by khalilxmodz™\n\nA portrait Android C editor for Nintendo Game Boy development.\n\nEditor style: Turbo C classic.\nCompiler: Android-compatible GBDK integration is being prepared.\nEmulator: embedded core integration is a separate next stage.")
+                .setMessage("Version 1.2.0\nMade by khalilxmodz™\n\nPortrait Android C IDE with a Turbo C-style editor.\n\nCompiler: GBDK Emscripten 1.0.2 (legacy GBZ80 target), running as WebAssembly in Android WebView. This is not current GBDK-2020 4.x.\n\nEmulator: Peanut-GB, original DMG mode. Audio and Game Boy Color are not included in this build.")
                 .setPositiveButton("OK", null).show();
+    }
+
+    private void initializeCompiler() {
+        compiler = new GBDKCompiler(this, root, new GBDKCompiler.Listener() {
+            @Override
+            public void onReady(String version) {
+                printOutput("[COMPILER] Ready: " + version + "\n");
+                printOutput("[COMPILER] Legacy GBZ80 target; C-to-ROM pipeline is available.\n");
+            }
+
+            @Override
+            public void onLog(String line) {
+                printOutput(line + "\n");
+            }
+
+            @Override
+            public void onSuccess(byte[] rom, String compilerVersion) {
+                buildInProgress = false;
+                handleBuildSuccess(rom, compilerVersion);
+            }
+
+            @Override
+            public void onFailure(String message) {
+                buildInProgress = false;
+                printOutput("[BUILD ERROR] " + message + "\n");
+                Toast.makeText(MainActivity.this, "Build failed: " + message, Toast.LENGTH_LONG).show();
+            }
+        });
+        printOutput("[COMPILER] Loading GBDK WebAssembly modules...\n");
     }
 
     private void buildProject() {
         saveCurrent();
-        File compiler = new File(getFilesDir(), "toolchain/gbdk/bin/lcc");
-        if (!compiler.exists() || !compiler.canExecute()) {
-            printOutput("\n[BUILD] GBDK compiler is not installed in this Android build.\n");
-            printOutput("[BUILD] Source editor and project files are ready.\n");
-            printOutput("[BUILD] Next: package an Android-compatible GBDK/SDCC toolchain.\n");
-            printOutput("[BUILD] Desktop Linux binaries are not assumed to run on Android.\n");
-            new AlertDialog.Builder(this).setTitle("GBDK toolchain not installed")
-                    .setMessage("The Build command is connected, but this APK does not yet contain an Android-compatible GBDK compiler. The app will not pretend that a ROM was built. The next development stage is to port/package the toolchain for Android.")
-                    .setPositiveButton("OK", null)
-                    .setNeutralButton("GBDK website", (d, w) -> {
-                        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://gbdk.org/"))); }
-                        catch (Exception ignored) { }
-                    }).show();
+        if (buildInProgress) {
+            Toast.makeText(this, "Build already running", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (compiler == null || !compiler.isReady()) {
+            printOutput("[BUILD] GBDK WebAssembly modules are not ready yet.\n");
+            Toast.makeText(this, "Compiler is still loading", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        buildInProgress = true;
+        printOutput("\n[BUILD] Compiling " + currentName + " for Nintendo Game Boy...\n");
+        compiler.compile(editor.input.getText().toString());
+    }
+
+    private void handleBuildSuccess(byte[] rom, String compilerVersion) {
+        if (rom == null || rom.length < 0x150) {
+            printOutput("[BUILD ERROR] The compiler returned an invalid ROM.\n");
             return;
         }
         try {
-            File source = currentFile;
-            if (source == null) {
-                File project = new File(getFilesDir(), "projects/Imported");
-                project.mkdirs();
-                source = new File(project, currentName.endsWith(".c") ? currentName : "main.c");
-                writeText(source, editor.input.getText().toString());
+            lastBuiltRomBytes = rom.clone();
+            File folder;
+            if (currentFile != null) {
+                folder = currentFile.getParentFile();
+            } else {
+                folder = new File(getFilesDir(), "projects/Imported");
             }
-            File rom = new File(source.getParentFile(), "main.gb");
-            Process process = new ProcessBuilder(compiler.getAbsolutePath(), "-o", rom.getAbsolutePath(), source.getAbsolutePath())
-                    .redirectErrorStream(true).start();
-            StringBuilder log = new StringBuilder();
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
-                String line;
-                while ((line = reader.readLine()) != null) log.append(line).append('\n');
+            if (folder == null) folder = new File(getFilesDir(), "projects/HelloGameBoy");
+            if (!folder.exists() && !folder.mkdirs()) {
+                throw new IllegalStateException("Cannot create ROM output folder");
             }
-            int result = process.waitFor();
-            printOutput(log.toString());
-            if (result == 0 && rom.exists()) printOutput("[BUILD] Success: " + rom.getAbsolutePath() + "\n");
-            else printOutput("[BUILD] Failed with exit code " + result + "\n");
-        } catch (Exception e) {
-            printOutput("[BUILD] Error: " + e.getMessage() + "\n");
+            lastBuiltRom = new File(folder, "main.gb");
+            try (FileOutputStream output = new FileOutputStream(lastBuiltRom)) {
+                output.write(rom);
+            }
+            printOutput("[BUILD SUCCESS] " + lastBuiltRom.getAbsolutePath() + "\n");
+            printOutput("[BUILD SUCCESS] " + rom.length + " bytes | " + compilerVersion + "\n");
+            new AlertDialog.Builder(this)
+                    .setTitle("Build successful")
+                    .setMessage("Created main.gb (" + rom.length + " bytes).\n\nCompiler: " + compilerVersion)
+                    .setPositiveButton("RUN", (dialog, which) -> launchEmulator(lastBuiltRom))
+                    .setNeutralButton("EXPORT ROM", (dialog, which) -> exportRomPicker())
+                    .setNegativeButton("CLOSE", null)
+                    .show();
+            Toast.makeText(this, "Game Boy ROM built", Toast.LENGTH_SHORT).show();
+        } catch (Exception error) {
+            printOutput("[BUILD ERROR] Could not save ROM: " + error.getMessage() + "\n");
         }
     }
 
@@ -615,16 +676,53 @@ public class MainActivity extends Activity {
         startActivityForResult(intent, OPEN_ROM);
     }
 
+    private void runEmulator() {
+        if (lastBuiltRom != null && lastBuiltRom.isFile() && lastBuiltRom.length() > 0) {
+            launchEmulator(lastBuiltRom);
+        } else {
+            openRomPicker();
+        }
+    }
+
+    private void launchEmulator(File romFile) {
+        try {
+            Intent intent = new Intent(this, EmulatorActivity.class);
+            intent.putExtra("rom_path", romFile.getAbsolutePath());
+            startActivity(intent);
+            printOutput("Launching built ROM in embedded Game Boy emulator...\n");
+        } catch (Exception e) {
+            printOutput("Could not launch emulator: " + e.getMessage() + "\n");
+            Toast.makeText(this, "Emulator could not be opened", Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private void launchEmulator(Uri uri) {
         try {
             Intent intent = new Intent(this, EmulatorActivity.class);
             intent.setData(uri);
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivity(intent);
-            printOutput("Launching embedded Game Boy emulator...\n");
+            printOutput("Launching imported ROM in embedded Game Boy emulator...\n");
         } catch (Exception e) {
             printOutput("Could not launch emulator: " + e.getMessage() + "\n");
             Toast.makeText(this, "Emulator could not be opened", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void exportRomPicker() {
+        if (lastBuiltRom == null || !lastBuiltRom.isFile()) {
+            Toast.makeText(this, "Build a ROM first", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            pendingRom = lastBuiltRomBytes == null ? null : lastBuiltRomBytes.clone();
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("application/octet-stream");
+            intent.putExtra(Intent.EXTRA_TITLE, "main.gb");
+            startActivityForResult(intent, SAVE_ROM);
+        } catch (Exception e) {
+            printOutput("[EXPORT] " + e.getMessage() + "\n");
         }
     }
 
@@ -750,6 +848,15 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onDestroy() {
+        if (compiler != null) {
+            compiler.destroy();
+            compiler = null;
+        }
+        super.onDestroy();
+    }
+
+    @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (event.getAction() == KeyEvent.ACTION_DOWN) {
             int code = event.getKeyCode();
@@ -763,7 +870,7 @@ public class MainActivity extends Activity {
             if (code == KeyEvent.KEYCODE_F2) { saveCurrent(); return true; }
             if (code == KeyEvent.KEYCODE_F3) { openSourcePicker(); return true; }
             if (code == KeyEvent.KEYCODE_F9) { buildProject(); return true; }
-            if (code == KeyEvent.KEYCODE_F10) { openRomPicker(); return true; }
+            if (code == KeyEvent.KEYCODE_F10) { runEmulator(); return true; }
         }
         return super.dispatchKeyEvent(event);
     }

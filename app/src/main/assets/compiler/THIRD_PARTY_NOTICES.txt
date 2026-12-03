@@ -1,0 +1,11 @@
+KIX Game Boy Studio compiler bundle
+
+GBDK Emscripten 1.0.2
+Upstream: https://github.com/chrismaltby/gbdk-emscripten
+This is a legacy GBZ80-targeting GBDK build compiled to WebAssembly. It is not the current GBDK-2020 4.x / SM83 toolchain.
+
+The bundled SDCC compiler is distributed under the GNU General Public License, version 2. Its license text is in SDCC-COPYING. The corresponding upstream source is available from:
+https://github.com/chrismaltby/gbdk-emscripten
+The upstream package and all included GBDK/SDCC copyright and license notices must be retained.
+
+The separate embedded emulator uses Peanut-GB; see third_party/Peanut-GB/LICENSE.

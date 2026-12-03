@@ -104,13 +104,16 @@ public class EmulatorActivity extends Activity {
         }
 
         Uri romUri = getIntent().getData();
-        if (romUri == null) {
+        String romPath = getIntent().getStringExtra("rom_path");
+        if (romUri == null && (romPath == null || romPath.isEmpty())) {
             showFatal("No ROM file was provided.");
             return;
         }
 
         try {
-            byte[] rom = readUri(romUri);
+            byte[] rom = romPath != null && !romPath.isEmpty()
+                    ? readFile(new File(romPath))
+                    : readUri(romUri);
             int result = nativeLoad(rom);
             if (result != 0) {
                 showFatal(nativeError());
