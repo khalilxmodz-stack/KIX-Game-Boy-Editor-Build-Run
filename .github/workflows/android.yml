@@ -34,7 +34,14 @@ jobs:
             exit 1
           fi
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          set +e
           yes | "$SDKMANAGER" --licenses
+          SDK_STATUS=${PIPESTATUS[1]}
+          set -e
+          if [ "$SDK_STATUS" -ne 0 ]; then
+            echo "Android SDK license setup failed with exit code $SDK_STATUS"
+            exit "$SDK_STATUS"
+          fi
 
       - name: Install Android NDK and CMake
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
