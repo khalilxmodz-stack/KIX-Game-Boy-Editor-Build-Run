@@ -983,11 +983,13 @@ public class MainActivity extends Activity {
         int height = dp(count * 38 + 4);
         int cursor = Math.max(0, Math.min(editor.input.getSelectionStart(), editor.input.length()));
         android.text.Layout layout = editor.input.getLayout();
-        int xOffset = dp(4), yOffset = dp(4);
+        int xOffset = dp(4), yOffset = -editor.input.getHeight() + dp(4);
         if (layout != null) {
             int line = layout.getLineForOffset(cursor);
-            xOffset += (int) layout.getPrimaryHorizontal(cursor) - editor.input.getScrollX();
-            yOffset += editor.input.getPaddingTop() + layout.getLineBottom(line) - editor.input.getScrollY();
+            xOffset += editor.input.getPaddingLeft()
+                    + (int) layout.getPrimaryHorizontal(cursor) - editor.input.getScrollX();
+            yOffset += editor.input.getPaddingTop()
+                    + layout.getLineBottom(line) - editor.input.getScrollY();
         }
         final int popupXOffset = xOffset;
         final int popupYOffset = yOffset;
