@@ -55,7 +55,7 @@ GitHub Actions installs Android NDK 27.2.12479018 and CMake 3.22.1, stages the G
 - `armeabi-v7a`
 - `arm64-v8a`
 
-Download the `KIX-Game-Boy-Studio-debug` artifact from the completed Android APK workflow. Current app version: **1.4.0**.
+Download the `KIX-Game-Boy-Studio-debug` artifact from the completed Android APK workflow. Current app version: **1.4.1**.
 
 ## Target
 
@@ -77,3 +77,9 @@ Download the `KIX-Game-Boy-Studio-debug` artifact from the completed Android APK
 - `app/src/main/assets/guide/gameboy_guide.txt` is packaged in the app and opened by the **GUIDE** toolbar button or Help menu.
 - `app/src/main/assets/examples/` contains independent C starter programs. Use **File → Examples** to load one into the editor.
 - IntelliSense extracts function and variable declarations from the open source file and combines them with the classic GBDK GBZ80 API symbol set. This editor's compiler remains the legacy GBZ80 toolchain described above.
+
+
+## Editor input and Terminal
+
+- Syntax highlighting now updates the existing editable text spans in place, avoiding full-text replacement on every keystroke so the Android keyboard can retain its active numeric/symbol page.
+- Drag the small grip directly above the Terminal upward to enlarge it or downward to shrink it. The selected Terminal height is saved on the device.

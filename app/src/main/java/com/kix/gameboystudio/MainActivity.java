@@ -11,6 +11,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
@@ -164,7 +165,7 @@ public class MainActivity extends Activity {
         updateFileTitle();
         applySyntaxHighlighting();
         updateStatus();
-        printOutput("KIX Game Boy Studio 1.4.0\nVisual IntelliSense, learning guide and C example library ready.\nTarget: Nintendo Game Boy DMG / GBZ80\n");
+        printOutput("KIX Game Boy Studio 1.4.1\nVisual IntelliSense, learning guide and C example library ready.\nTarget: Nintendo Game Boy DMG / GBZ80\n");
     }
 
     private void applyPalette() {
@@ -312,7 +313,7 @@ public class MainActivity extends Activity {
         titleBar.addView(text("  GAME BOY STUDIO", 14, white, true));
         View spacer = new View(this);
         titleBar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1));
-        titleBar.addView(text("1.4", 11, yellow, true));
+        titleBar.addView(text("1.4.1", 11, yellow, true));
         root.addView(titleBar, new LinearLayout.LayoutParams(-1, dp(44)));
 
         HorizontalScrollView menusScroll = new HorizontalScrollView(this);
@@ -415,10 +416,25 @@ public class MainActivity extends Activity {
         LinearLayout outputPanel = new LinearLayout(this);
         outputPanel.setOrientation(LinearLayout.VERTICAL);
         outputPanel.setBackgroundColor(outputBackgroundColor);
+
+        // Drag handle: drag up to enlarge Terminal, down to shrink it.
+        LinearLayout terminalHandle = new LinearLayout(this);
+        terminalHandle.setGravity(Gravity.CENTER);
+        terminalHandle.setBackgroundColor(outputBackgroundColor);
+        View terminalGrip = new View(this);
+        GradientDrawable gripShape = new GradientDrawable();
+        gripShape.setColor(buttonBorderColor);
+        gripShape.setCornerRadius(dp(4));
+        terminalGrip.setBackground(gripShape);
+        terminalHandle.addView(terminalGrip,
+                new LinearLayout.LayoutParams(dp(54), dp(4)));
+        outputPanel.addView(terminalHandle,
+                new LinearLayout.LayoutParams(-1, dp(22)));
+
         LinearLayout outputHeader = new LinearLayout(this);
         outputHeader.setGravity(Gravity.CENTER_VERTICAL);
         outputHeader.setBackgroundColor(deepBlue);
-        TextView outputLabel = text(" MESSAGE / BUILD OUTPUT ", 11, cyan, true);
+        TextView outputLabel = text(" TERMINAL / BUILD OUTPUT ", 11, cyan, true);
         outputLabel.setPadding(dp(9), dp(7), dp(9), dp(7));
         outputHeader.addView(outputLabel);
         View outputSpace = new View(this);
@@ -428,13 +444,55 @@ public class MainActivity extends Activity {
         outputHeader.addView(clear);
         clear.setOnClickListener(v -> outputText.setText(""));
         outputPanel.addView(outputHeader);
+
         outputText = text("", 11, outputTextColor, false);
         outputText.setTypeface(Typeface.MONOSPACE);
         outputText.setGravity(Gravity.TOP | Gravity.START);
         outputText.setPadding(dp(9), dp(6), dp(9), dp(6));
-        ScrollView outputScroll = new ScrollView(this);
-        outputScroll.addView(outputText);
-        outputPanel.addView(outputScroll, new LinearLayout.LayoutParams(-1, dp(85)));
+        ScrollView terminalScroll = new ScrollView(this);
+        terminalScroll.addView(outputText);
+        int savedTerminalHeight = prefs.getInt("terminal_height_dp", 85);
+        outputPanel.addView(terminalScroll,
+                new LinearLayout.LayoutParams(-1, dp(savedTerminalHeight)));
+
+        final float density = getResources().getDisplayMetrics().density;
+        final float[] dragStartY = new float[1];
+        final int[] dragStartHeight = new int[1];
+        final int[] dragCurrentHeight = new int[]{dp(savedTerminalHeight)};
+        terminalHandle.setOnTouchListener((view, event) -> {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    dragStartY[0] = event.getRawY();
+                    dragStartHeight[0] = terminalScroll.getLayoutParams().height;
+                    dragCurrentHeight[0] = dragStartHeight[0];
+                    view.getParent().requestDisallowInterceptTouchEvent(true);
+                    return true;
+                case MotionEvent.ACTION_MOVE: {
+                    int minimum = dp(55);
+                    int maximum = Math.max(minimum, (int) (getResources()
+                            .getDisplayMetrics().heightPixels * 0.55f));
+                    int wanted = dragStartHeight[0]
+                            + Math.round(dragStartY[0] - event.getRawY());
+                    int height = Math.max(minimum, Math.min(maximum, wanted));
+                    LinearLayout.LayoutParams params =
+                            (LinearLayout.LayoutParams) terminalScroll.getLayoutParams();
+                    if (params.height != height) {
+                        params.height = height;
+                        terminalScroll.setLayoutParams(params);
+                    }
+                    dragCurrentHeight[0] = height;
+                    return true;
+                }
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    prefs.edit().putInt("terminal_height_dp",
+                            Math.max(55, Math.round(dragCurrentHeight[0] / density))).apply();
+                    view.getParent().requestDisallowInterceptTouchEvent(false);
+                    return true;
+            }
+            return true;
+        });
+
         root.addView(outputPanel);
 
         statusLine = text("Ln 1  Col 1  INS  UTF-8", 10, statusTextColor, true);
@@ -1104,7 +1162,7 @@ public class MainActivity extends Activity {
 
     private void showAbout() {
         new AlertDialog.Builder(this).setTitle("KIX Game Boy Studio")
-                .setMessage("Version 1.4.0\nMade by khalilxmodz™\n\nPortrait Android C IDE with a Turbo C-style editor.\n\nFeatures: contextual IntelliSense, project symbol completion, a built-in Game Boy development guide, a multi-file C example library and six selectable themes.\n\nCompiler: GBDK Emscripten 1.0.2 (legacy GBZ80 target), running as WebAssembly in Android WebView. This is not current GBDK-2020 4.x.\n\nEmulator: Peanut-GB, original DMG mode. Audio and Game Boy Color are not included in this build.")
+                .setMessage("Version 1.4.1\nMade by khalilxmodz™\n\nPortrait Android C IDE with a Turbo C-style editor.\n\nFeatures: contextual IntelliSense, keyboard input stability, a resizable Terminal, a built-in Game Boy development guide, a multi-file C example library and six selectable themes.\n\nCompiler: GBDK Emscripten 1.0.2 (legacy GBZ80 target), running as WebAssembly in Android WebView. This is not current GBDK-2020 4.x.\n\nEmulator: Peanut-GB, original DMG mode. Audio and Game Boy Color are not included in this build.")
                 .setPositiveButton("OK", null).show();
     }
 
@@ -1280,26 +1338,49 @@ public class MainActivity extends Activity {
 
     private void applySyntaxHighlighting() {
         if (editor == null || highlighting) return;
-        String source = editor.input.getText().toString();
-        if (source.isEmpty()) return;
+
+        android.text.Editable editable = editor.input.getText();
+        if (editable == null) return;
+
+        String source = editable.toString();
         highlighting = true;
-        int cursor = Math.max(0, editor.input.getSelectionStart());
-        android.text.SpannableString styled = new android.text.SpannableString(source);
-        paintMatches(styled, source, Pattern.compile("//[^\n]*|/\\*[\\s\\S]*?\\*/"), 0xFF72A36D);
-        paintMatches(styled, source, Pattern.compile("\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'"), 0xFFD7BA7D);
-        paintMatches(styled, source, Pattern.compile("#\\s*\\w+"), 0xFF80D8FF);
-        paintMatches(styled, source, Pattern.compile("\\b(typedef|struct|enum|const|volatile|static|extern|unsigned|signed|void|char|short|int|long|float|double|return|if|else|for|while|do|switch|case|break|continue|sizeof)\\b"), 0xFF55DDEE);
-        paintMatches(styled, source, Pattern.compile("\\b(DISPLAY_ON|DISPLAY_OFF|SHOW_BKG|SHOW_SPRITES|wait_vbl_done|joypad|set_bkg_data|set_bkg_tiles|set_sprite_data|set_sprite_tile|move_sprite)\\b"), 0xFFFFD166);
-        paintMatches(styled, source, Pattern.compile("\\b[0-9]+\\b"), 0xFFC792EA);
-        editor.input.setText(styled);
-        editor.input.setSelection(Math.min(cursor, styled.length()));
-        highlighting = false;
+        try {
+            // Re-style the existing Editable instead of calling EditText.setText().
+            // Replacing the whole text resets Android's input connection and can switch
+            // Gboard from its numeric/symbol page back to the alphabet page after each key.
+            android.text.style.ForegroundColorSpan[] oldSpans =
+                    editable.getSpans(0, editable.length(),
+                            android.text.style.ForegroundColorSpan.class);
+            for (android.text.style.ForegroundColorSpan span : oldSpans) {
+                editable.removeSpan(span);
+            }
+
+            if (!source.isEmpty()) {
+                paintMatches(editable, source,
+                        Pattern.compile("//[^\\n]*|/\\*[\\s\\S]*?\\*/"), 0xFF72A36D);
+                paintMatches(editable, source,
+                        Pattern.compile("\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'"), 0xFFD7BA7D);
+                paintMatches(editable, source,
+                        Pattern.compile("#\\s*\\w+"), 0xFF80D8FF);
+                paintMatches(editable, source,
+                        Pattern.compile("\\b(typedef|struct|enum|const|volatile|static|extern|unsigned|signed|void|char|short|int|long|float|double|return|if|else|for|while|do|switch|case|break|continue|sizeof)\\b"),
+                        0xFF55DDEE);
+                paintMatches(editable, source,
+                        Pattern.compile("\\b(DISPLAY_ON|DISPLAY_OFF|SHOW_BKG|SHOW_SPRITES|wait_vbl_done|joypad|set_bkg_data|set_bkg_tiles|set_sprite_data|set_sprite_tile|move_sprite)\\b"),
+                        0xFFFFD166);
+                paintMatches(editable, source,
+                        Pattern.compile("\\b[0-9]+\\b"), 0xFFC792EA);
+            }
+        } finally {
+            highlighting = false;
+        }
     }
 
-    private void paintMatches(android.text.SpannableString text, String source, Pattern pattern, int color) {
+    private void paintMatches(android.text.Editable text, String source, Pattern pattern, int color) {
         Matcher matcher = pattern.matcher(source);
         while (matcher.find()) {
-            text.setSpan(new android.text.style.ForegroundColorSpan(color), matcher.start(), matcher.end(),
+            text.setSpan(new android.text.style.ForegroundColorSpan(color),
+                    matcher.start(), matcher.end(),
                     android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
     }
