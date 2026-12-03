@@ -5,8 +5,9 @@ A portrait Android C IDE for Nintendo Game Boy homebrew, with a classic Turbo C-
 ## Editor
 
 - Portrait-only Android interface, sized like a normal phone app.
-- Turbo C-inspired blue workspace, menu bar, toolbar, line gutter and function-key strip.
-- C syntax highlighting and line numbers.
+- Turbo C-inspired blue workspace, menu bar, toolbar, line gutter and a dedicated Tab key.
+- C syntax highlighting, line numbers and automatic indentation copied from the previous line when Enter is pressed.
+- Animated startup screen branded “GAME BOY DEV — BY KHALIL XMODZ™”.
 - Open and save source files through Android's Storage Access Framework.
 - Local project creation with `main.c`, Makefile and README.
 - A built-in library of standalone C examples covering input, tiles, sprites, movement, scrolling, timing, arrays, functions, structures and simple game states.
@@ -55,7 +56,7 @@ GitHub Actions installs Android NDK 27.2.12479018 and CMake 3.22.1, stages the G
 - `armeabi-v7a`
 - `arm64-v8a`
 
-Download the `KIX-Game-Boy-Studio-debug` artifact from the completed Android APK workflow. Current app version: **1.4.1**.
+Download the `KIX-Game-Boy-Studio-debug` artifact from the completed Android APK workflow. Current app version: **1.5.0**.
 
 ## Target
 
@@ -79,7 +80,10 @@ Download the `KIX-Game-Boy-Studio-debug` artifact from the completed Android APK
 - IntelliSense extracts function and variable declarations from the open source file and combines them with the classic GBDK GBZ80 API symbol set. This editor's compiler remains the legacy GBZ80 toolchain described above.
 
 
-## Editor input and Terminal
+## Editor input, startup screen and Terminal
 
-- Syntax highlighting now updates the existing editable text spans in place, avoiding full-text replacement on every keystroke so the Android keyboard can retain its active numeric/symbol page.
+- The bottom function-key strip has been removed; its Help, Save, Open, Build and Run actions remain available from the menus and toolbar.
+- The dedicated **TAB** button inserts four spaces. Pressing Enter repeats the leading spaces or tabs from the previous line, preserving indentation throughout the source file.
+- The branded startup screen shows “GAME BOY DEV” and “BY KHALIL XMODZ™” with an animated loading bar.
+- Syntax highlighting updates the existing editable text spans in place, avoiding full-text replacement on every keystroke so the Android keyboard can retain its active numeric/symbol page.
 - Drag the small grip directly above the Terminal upward to enlarge it or downward to shrink it. The selected Terminal height is saved on the device.
