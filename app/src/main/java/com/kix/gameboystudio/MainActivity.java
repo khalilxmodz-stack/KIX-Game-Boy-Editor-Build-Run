@@ -1,8 +1,10 @@
 package com.kix.gameboystudio;
 
 import android.app.Activity;
+import android.animation.ValueAnimator;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -10,12 +12,16 @@ import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.animation.AlphaAnimation;
+import android.view.animation.DecelerateInterpolator;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ProgressBar;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
@@ -44,6 +50,11 @@ public class MainActivity extends Activity {
     private static final int SAVE_ROM = 103;
 
     private LinearLayout root;
+    private FrameLayout appContainer;
+    private boolean autoIndenting = false;
+    private int lastChangeStart = -1;
+    private int lastChangeBefore = 0;
+    private int lastChangeCount = 0;
     private CodeEditorView editor;
     private TextView fileTitle;
     private TextView statusLine;
@@ -165,7 +176,7 @@ public class MainActivity extends Activity {
         updateFileTitle();
         applySyntaxHighlighting();
         updateStatus();
-        printOutput("KIX Game Boy Studio 1.4.1\nVisual IntelliSense, learning guide and C example library ready.\nTarget: Nintendo Game Boy DMG / GBZ80\n");
+        printOutput("KIX Game Boy Studio 1.5.0\nVisual IntelliSense, learning guide and C example library ready.\nTarget: Nintendo Game Boy DMG / GBZ80\n");
     }
 
     private void applyPalette() {
@@ -313,7 +324,7 @@ public class MainActivity extends Activity {
         titleBar.addView(text("  GAME BOY STUDIO", 14, white, true));
         View spacer = new View(this);
         titleBar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1));
-        titleBar.addView(text("1.4.1", 11, yellow, true));
+        titleBar.addView(text("1.5.0", 11, yellow, true));
         root.addView(titleBar, new LinearLayout.LayoutParams(-1, dp(44)));
 
         HorizontalScrollView menusScroll = new HorizontalScrollView(this);
@@ -366,13 +377,43 @@ public class MainActivity extends Activity {
         editor.input.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
-                if (!highlighting) {
+                lastChangeStart = start;
+                lastChangeBefore = before;
+                lastChangeCount = count;
+                if (!highlighting && !autoIndenting) {
                     applySyntaxHighlighting();
                     updateStatus();
                     updateAutoComplete();
                 }
             }
-            @Override public void afterTextChanged(android.text.Editable s) { }
+            @Override public void afterTextChanged(android.text.Editable s) {
+                if (autoIndenting || lastChangeBefore != 0 || lastChangeCount != 1
+                        || lastChangeStart <= 0 || lastChangeStart >= s.length()
+                        || s.charAt(lastChangeStart) != '\n') {
+                    return;
+                }
+
+                int previousLineStart = s.toString().lastIndexOf('\n', lastChangeStart - 1) + 1;
+                int indentEnd = previousLineStart;
+                while (indentEnd < lastChangeStart) {
+                    char ch = s.charAt(indentEnd);
+                    if (ch != ' ' && ch != '\t') break;
+                    indentEnd++;
+                }
+
+                if (indentEnd > previousLineStart) {
+                    String indentation = s.subSequence(previousLineStart, indentEnd).toString();
+                    autoIndenting = true;
+                    try {
+                        s.insert(lastChangeStart + 1, indentation);
+                        editor.input.setSelection(lastChangeStart + 1 + indentation.length());
+                    } finally {
+                        autoIndenting = false;
+                    }
+                    updateStatus();
+                    updateAutoComplete();
+                }
+            }
         });
         editor.setOnCursorChangedListener(() -> {
             if (!highlighting && !applyingCompletion) {
@@ -401,8 +442,7 @@ public class MainActivity extends Activity {
                 }
             }
             if (keyCode == KeyEvent.KEYCODE_TAB) {
-                int start = Math.max(0, editor.input.getSelectionStart());
-                editor.input.getText().insert(start, "    ");
+                insertTab();
                 return true;
             }
             return false;
@@ -500,24 +540,165 @@ public class MainActivity extends Activity {
         statusLine.setBackgroundColor(statusBackgroundColor);
         root.addView(statusLine);
 
-        LinearLayout functionKeys = new LinearLayout(this);
-        functionKeys.setBackgroundColor(deepBlue);
-        String[] keys = {"F1 Help", "F2 Save", "F3 Open", "F9 Build", "F10 Run"};
-        for (String key : keys) {
-            TextView k = text(key, 9, cyan, true);
-            k.setGravity(Gravity.CENTER);
-            k.setPadding(dp(4), dp(8), dp(4), dp(8));
-            functionKeys.addView(k, new LinearLayout.LayoutParams(0, -2, 1));
-            k.setOnClickListener(v -> {
-                if (key.startsWith("F1")) showApiHelp();
-                else if (key.startsWith("F2")) saveCurrent();
-                else if (key.startsWith("F3")) openSourcePicker();
-                else if (key.startsWith("F9")) buildProject();
-                else openRomPicker();
-            });
-        }
-        root.addView(functionKeys);
-        setContentView(root);
+        LinearLayout editorActions = new LinearLayout(this);
+        editorActions.setGravity(Gravity.CENTER_VERTICAL);
+        editorActions.setPadding(dp(8), dp(4), dp(8), dp(4));
+        editorActions.setBackgroundColor(deepBlue);
+
+        TextView tabButton = text("TAB", 11, yellow, true);
+        tabButton.setGravity(Gravity.CENTER);
+        GradientDrawable tabBackground = new GradientDrawable();
+        tabBackground.setColor(buttonColor);
+        tabBackground.setStroke(dp(1), buttonBorderColor);
+        tabBackground.setCornerRadius(dp(4));
+        tabButton.setBackground(tabBackground);
+        editorActions.addView(tabButton, new LinearLayout.LayoutParams(dp(64), dp(32)));
+        tabButton.setOnClickListener(v -> insertTab());
+
+        TextView tabHint = text("Insert indentation · 4 spaces", 10, hintColor, false);
+        LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(-2, -2);
+        hintParams.leftMargin = dp(10);
+        editorActions.addView(tabHint, hintParams);
+        root.addView(editorActions, new LinearLayout.LayoutParams(-1, dp(42)));
+
+        appContainer = new FrameLayout(this);
+        appContainer.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        FrameLayout splash = createStartupSplash();
+        appContainer.addView(splash, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(appContainer);
+        animateStartupSplash(splash);
+    }
+
+    private void insertTab() {
+        if (editor == null) return;
+        int selectionStart = editor.input.getSelectionStart();
+        int selectionEnd = editor.input.getSelectionEnd();
+        if (selectionStart < 0 || selectionEnd < 0) return;
+        int start = Math.min(selectionStart, selectionEnd);
+        int end = Math.max(selectionStart, selectionEnd);
+        editor.input.getText().replace(start, end, "    ");
+        editor.input.setSelection(start + 4);
+        editor.input.requestFocus();
+    }
+
+    private FrameLayout createStartupSplash() {
+        FrameLayout splash = new FrameLayout(this);
+        GradientDrawable backdrop = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF050A18, 0xFF0B1F36, 0xFF071321});
+        splash.setBackground(backdrop);
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setGravity(Gravity.CENTER_HORIZONTAL);
+        content.setPadding(dp(24), dp(16), dp(24), dp(16));
+        FrameLayout.LayoutParams contentParams =
+                new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER);
+        splash.addView(content, contentParams);
+
+        TextView eyebrow = text("KIX  /  PORTABLE DEVELOPMENT", 10, 0xFF8CA7BE, true);
+        eyebrow.setGravity(Gravity.CENTER);
+        eyebrow.setLetterSpacing(0.12f);
+        content.addView(eyebrow, new LinearLayout.LayoutParams(-2, -2));
+
+        TextView logo = text("KX", 32, 0xFF061522, true);
+        logo.setGravity(Gravity.CENTER);
+        GradientDrawable logoShape = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF9AF5C8, 0xFF27B9A8});
+        logoShape.setCornerRadius(dp(20));
+        logoShape.setStroke(dp(1), 0xFFBFFFF0);
+        logo.setBackground(logoShape);
+        LinearLayout.LayoutParams logoParams =
+                new LinearLayout.LayoutParams(dp(86), dp(86));
+        logoParams.topMargin = dp(25);
+        logoParams.bottomMargin = dp(23);
+        content.addView(logo, logoParams);
+
+        TextView title = text("GAME BOY DEV", 23, 0xFFF2F8FF, true);
+        title.setGravity(Gravity.CENTER);
+        title.setLetterSpacing(0.08f);
+        content.addView(title, new LinearLayout.LayoutParams(-2, -2));
+
+        TextView byline = text("BY KHALIL XMODZ™", 12, 0xFF5DE0CE, true);
+        byline.setGravity(Gravity.CENTER);
+        byline.setLetterSpacing(0.10f);
+        LinearLayout.LayoutParams bylineParams =
+                new LinearLayout.LayoutParams(-2, -2);
+        bylineParams.topMargin = dp(9);
+        content.addView(byline, bylineParams);
+
+        View accent = new View(this);
+        GradientDrawable accentShape = new GradientDrawable();
+        accentShape.setColor(0xFF2E8C87);
+        accentShape.setCornerRadius(dp(2));
+        accent.setBackground(accentShape);
+        LinearLayout.LayoutParams accentParams =
+                new LinearLayout.LayoutParams(dp(42), dp(3));
+        accentParams.topMargin = dp(25);
+        content.addView(accent, accentParams);
+
+        ProgressBar progress = new ProgressBar(this, null,
+                android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100);
+        progress.setProgress(0);
+        progress.setProgressTintList(ColorStateList.valueOf(0xFF5DE0CE));
+        progress.setProgressBackgroundTintList(ColorStateList.valueOf(0xFF20364A));
+        progress.setTag("startup_progress");
+        LinearLayout.LayoutParams progressParams =
+                new LinearLayout.LayoutParams(dp(226), dp(5));
+        progressParams.topMargin = dp(25);
+        content.addView(progress, progressParams);
+
+        LinearLayout loadingRow = new LinearLayout(this);
+        loadingRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams loadingParams =
+                new LinearLayout.LayoutParams(dp(226), -2);
+        loadingParams.topMargin = dp(12);
+        content.addView(loadingRow, loadingParams);
+
+        TextView loadingLabel = text("INITIALIZING EDITOR", 9, 0xFF91A8BA, true);
+        loadingLabel.setLetterSpacing(0.07f);
+        loadingRow.addView(loadingLabel, new LinearLayout.LayoutParams(0, -2, 1));
+
+        TextView percent = text("0%", 9, 0xFF5DE0CE, true);
+        percent.setTag("startup_percent");
+        loadingRow.addView(percent);
+
+        TextView footer = text("C  /  GBDK  ·  NINTENDO GAME BOY", 9, 0xFF71899C, true);
+        footer.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams footerParams =
+                new LinearLayout.LayoutParams(-2, -2);
+        footerParams.topMargin = dp(36);
+        content.addView(footer, footerParams);
+
+        return splash;
+    }
+
+    private void animateStartupSplash(View splash) {
+        ProgressBar progress = splash.findViewWithTag("startup_progress");
+        TextView percent = splash.findViewWithTag("startup_percent");
+        ValueAnimator loading = ValueAnimator.ofInt(0, 100);
+        loading.setDuration(1500);
+        loading.setInterpolator(new DecelerateInterpolator());
+        loading.addUpdateListener(animation -> {
+            int value = (Integer) animation.getAnimatedValue();
+            progress.setProgress(value);
+            percent.setText(value + "%");
+        });
+        loading.start();
+
+        splash.postDelayed(() -> {
+            AlphaAnimation fade = new AlphaAnimation(1f, 0f);
+            fade.setDuration(320);
+            fade.setFillAfter(true);
+            splash.startAnimation(fade);
+            splash.postDelayed(() -> {
+                if (splash.getParent() instanceof FrameLayout) {
+                    ((FrameLayout) splash.getParent()).removeView(splash);
+                }
+            }, 330);
+        }, 1580);
     }
 
     private void addTool(LinearLayout parent, String label, Runnable action) {
@@ -1162,7 +1343,7 @@ public class MainActivity extends Activity {
 
     private void showAbout() {
         new AlertDialog.Builder(this).setTitle("KIX Game Boy Studio")
-                .setMessage("Version 1.4.1\nMade by khalilxmodz™\n\nPortrait Android C IDE with a Turbo C-style editor.\n\nFeatures: contextual IntelliSense, keyboard input stability, a resizable Terminal, a built-in Game Boy development guide, a multi-file C example library and six selectable themes.\n\nCompiler: GBDK Emscripten 1.0.2 (legacy GBZ80 target), running as WebAssembly in Android WebView. This is not current GBDK-2020 4.x.\n\nEmulator: Peanut-GB, original DMG mode. Audio and Game Boy Color are not included in this build.")
+                .setMessage("Version 1.5.0\nMade by khalilxmodz™\n\nPortrait Android C IDE with a Turbo C-style editor.\n\nFeatures: contextual IntelliSense, keyboard input stability, a resizable Terminal, a built-in Game Boy development guide, a multi-file C example library and six selectable themes.\n\nCompiler: GBDK Emscripten 1.0.2 (legacy GBZ80 target), running as WebAssembly in Android WebView. This is not current GBDK-2020 4.x.\n\nEmulator: Peanut-GB, original DMG mode. Audio and Game Boy Color are not included in this build.")
                 .setPositiveButton("OK", null).show();
     }
 
