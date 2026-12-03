@@ -31,6 +31,48 @@ def main():
         if not (distribution / "sdcc.js").is_file():
             raise RuntimeError("GBDK Emscripten package is missing its compiler runtime")
 
+        # Exercise the actual C -> object -> Game Boy ROM toolchain in CI.
+        subprocess.run(
+            ["npm", "install", "--prefix", str(package_root), "--omit=dev", "--no-audit", "--no-fund"],
+            check=True,
+        )
+        smoke_source = temp / "kix_compiler_smoke.c"
+        smoke_object = temp / "kix_compiler_smoke.o"
+        smoke_rom = temp / "kix_compiler_smoke.gb"
+        smoke_source.write_text(
+            "#include <gb/gb.h>\\n"
+            "void main(void) { DISPLAY_ON; SHOW_BKG; "
+            "while (1) { wait_vbl_done(); } }\\n",
+            encoding="utf-8",
+        )
+        smoke_test = r"""
+const GBDK = require(process.argv[1]);
+const fs = require("fs");
+(async function () {
+  const source = process.argv[2];
+  const object = process.argv[3];
+  const rom = process.argv[4];
+  const options = { include: [], mbcType: 0, romBanks: 2, ramBanks: 0 };
+  await GBDK.compile(source, object, options);
+  await GBDK.link([object], rom, options);
+  const size = fs.statSync(rom).size;
+  if (size < 0x150) throw new Error("GBDK smoke test ROM is too small: " + size);
+  console.log("GBDK compiler smoke test OK: " + size + " byte ROM");
+})().catch(function (error) {
+  console.error(error && error.stack ? error.stack : error);
+  process.exit(1);
+});
+"""
+        subprocess.run(
+            [
+                "node", "-e", smoke_test,
+                str(package_root / "dist" / "index.js"),
+                str(smoke_source), str(smoke_object), str(smoke_rom),
+            ],
+            cwd=temp,
+            check=True,
+        )
+
         destination = ASSET_ROOT / "gbdk"
         if destination.exists():
             shutil.rmtree(destination)
