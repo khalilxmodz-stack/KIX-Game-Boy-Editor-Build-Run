@@ -33,7 +33,7 @@ def main():
 
         # Exercise the actual C -> object -> Game Boy ROM toolchain in CI.
         subprocess.run(
-            ["npm", "install", "--prefix", str(package_root), "--omit=dev", "--no-audit", "--no-fund"],
+            ["npm", "install", "--prefix", str(package_root), "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"],
             check=True,
         )
         smoke_source = temp / "kix_compiler_smoke.c"
