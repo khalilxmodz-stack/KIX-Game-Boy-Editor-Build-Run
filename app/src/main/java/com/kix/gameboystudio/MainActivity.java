@@ -6,16 +6,19 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.Window;
+import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
+import android.widget.PopupWindow;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -31,6 +34,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.ArrayList;
 
 public class MainActivity extends Activity {
     private static final int OPEN_SOURCE = 100;
@@ -63,22 +67,65 @@ public class MainActivity extends Activity {
     private int statusTextColor;
     private int completionBackgroundColor;
     private int completionBarBackgroundColor;
-    private HorizontalScrollView completionScroll;
-    private LinearLayout completionItems;
-    private static final String[] COMPLETION_SYMBOLS = {
-            "DISPLAY_ON", "DISPLAY_OFF", "SHOW_BKG", "HIDE_BKG", "SHOW_WIN", "HIDE_WIN",
-            "SHOW_SPRITES", "HIDE_SPRITES", "SPRITES_8x8", "SPRITES_8x16",
-            "wait_vbl_done", "joypad", "waitpad", "J_A", "J_B", "J_START", "J_SELECT",
-            "J_UP", "J_DOWN", "J_LEFT", "J_RIGHT", "set_bkg_data", "set_bkg_tiles",
-            "set_win_data", "set_win_tiles", "set_sprite_data", "set_sprite_tile",
-            "move_sprite", "move_sprite_abs", "scroll_bkg", "scroll_win",
-            "set_palette", "set_bkg_palette", "set_sprite_palette",
-            "UINT8", "UINT16", "INT8", "INT16", "BYTE", "UBYTE",
-            "void", "char", "int", "unsigned", "const", "static", "struct",
-            "if", "else", "for", "while", "switch", "return", "sizeof",
-            "printf", "sprintf", "memcpy", "memset", "strlen", "rand",
-            "main", "main(void)"
+    private PopupWindow completionPopup;
+    private LinearLayout completionList;
+    private ArrayList<CompletionEntry> currentSuggestions = new ArrayList<>();
+    private int completionSelection = 0;
+    private boolean applyingCompletion = false;
+
+    private static class CompletionEntry {
+        final String name;
+        final String kind;
+        final String description;
+        CompletionEntry(String name, String kind, String description) {
+            this.name = name;
+            this.kind = kind;
+            this.description = description;
+        }
+    }
+
+    private static final String[][] BUILTIN_COMPLETIONS = {
+            {"void","Type","No return value"}, {"char","Type","Character"}, {"int","Type","Integer"},
+            {"unsigned","Keyword","Unsigned modifier"}, {"signed","Keyword","Signed modifier"},
+            {"short","Type","Short integer"}, {"long","Type","Long integer"}, {"float","Type","Floating point"},
+            {"double","Type","Double precision"}, {"const","Keyword","Read-only qualifier"},
+            {"static","Keyword","Static storage"}, {"volatile","Keyword","Volatile qualifier"},
+            {"struct","Keyword","Structure"}, {"enum","Keyword","Enumeration"}, {"typedef","Keyword","Type alias"},
+            {"if","Keyword","Conditional"}, {"else","Keyword","Alternative branch"}, {"switch","Keyword","Switch statement"},
+            {"case","Keyword","Switch case"}, {"default","Keyword","Default case"}, {"for","Keyword","For loop"},
+            {"while","Keyword","While loop"}, {"do","Keyword","Do-while loop"}, {"break","Keyword","Exit loop"},
+            {"continue","Keyword","Next iteration"}, {"return","Keyword","Return value"}, {"sizeof","Keyword","Size in bytes"},
+            {"UINT8","Type","Unsigned 8-bit value"}, {"INT8","Type","Signed 8-bit value"},
+            {"UINT16","Type","Unsigned 16-bit value"}, {"INT16","Type","Signed 16-bit value"},
+            {"BYTE","Type","8-bit byte"}, {"UBYTE","Type","Unsigned byte"}, {"WORD","Type","16-bit word"},
+            {"BOOLEAN","Type","Boolean value"}, {"TRUE","Constant","True value"}, {"FALSE","Constant","False value"},
+            {"DISPLAY_ON","Macro","Enable LCD"}, {"DISPLAY_OFF","Macro","Disable LCD"},
+            {"SHOW_BKG","Macro","Show background"}, {"HIDE_BKG","Macro","Hide background"},
+            {"SHOW_WIN","Macro","Show window layer"}, {"HIDE_WIN","Macro","Hide window layer"},
+            {"SHOW_SPRITES","Macro","Show sprites"}, {"HIDE_SPRITES","Macro","Hide sprites"},
+            {"SPRITES_8x8","Macro","Use 8x8 sprites"}, {"SPRITES_8x16","Macro","Use 8x16 sprites"},
+            {"J_A","Constant","A button mask"}, {"J_B","Constant","B button mask"},
+            {"J_SELECT","Constant","Select button mask"}, {"J_START","Constant","Start button mask"},
+            {"J_UP","Constant","Up button mask"}, {"J_DOWN","Constant","Down button mask"},
+            {"J_LEFT","Constant","Left button mask"}, {"J_RIGHT","Constant","Right button mask"},
+            {"joypad","Function","Read controller buttons"}, {"waitpad","Function","Wait for a button"},
+            {"waitpadup","Function","Wait until buttons are released"}, {"wait_vbl_done","Function","Wait for VBlank"},
+            {"set_bkg_data","Function","Upload background tile graphics"}, {"set_bkg_tiles","Function","Write background map"},
+            {"set_win_data","Function","Upload window tile graphics"}, {"set_win_tiles","Function","Write window map"},
+            {"set_sprite_data","Function","Upload sprite graphics"}, {"set_sprite_tile","Function","Assign sprite tile"},
+            {"move_sprite","Function","Move a hardware sprite"}, {"scroll_bkg","Function","Scroll background"},
+            {"scroll_win","Function","Scroll window layer"}, {"move_win","Function","Move window layer"},
+            {"set_bkg_palette","Function","Set background palette"}, {"set_sprite_palette","Function","Set sprite palette"},
+            {"set_palette","Function","Set display palettes"}, {"printf","Function","Print formatted text"},
+            {"sprintf","Function","Format text into a buffer"}, {"puts","Function","Print a string"},
+            {"putchar","Function","Print one character"}, {"rand","Function","Generate pseudo-random number"},
+            {"srand","Function","Set random seed"}, {"memcpy","Function","Copy memory"},
+            {"memset","Function","Fill memory"}, {"memcmp","Function","Compare memory"},
+            {"strlen","Function","String length"}, {"strcmp","Function","Compare strings"},
+            {"strcpy","Function","Copy a string"}, {"abs","Function","Absolute value"},
+            {"main","Function","Program entry point"}
     };
+
     private float fontSize = 14f;
     private int navy = 0xFF000080;
     private int deepBlue = 0xFF000060;
@@ -117,7 +164,7 @@ public class MainActivity extends Activity {
         updateFileTitle();
         applySyntaxHighlighting();
         updateStatus();
-        printOutput("KIX Game Boy Studio 1.3.0\nTurbo C style editor ready.\nTarget: Nintendo Game Boy DMG / GBZ80\nAuto-complete and six themes enabled.\n");
+        printOutput("KIX Game Boy Studio 1.4.0\nVisual IntelliSense, learning guide and C example library ready.\nTarget: Nintendo Game Boy DMG / GBZ80\n");
     }
 
     private void applyPalette() {
@@ -265,7 +312,7 @@ public class MainActivity extends Activity {
         titleBar.addView(text("  GAME BOY STUDIO", 14, white, true));
         View spacer = new View(this);
         titleBar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1));
-        titleBar.addView(text("1.3", 11, yellow, true));
+        titleBar.addView(text("1.4", 11, yellow, true));
         root.addView(titleBar, new LinearLayout.LayoutParams(-1, dp(44)));
 
         HorizontalScrollView menusScroll = new HorizontalScrollView(this);
@@ -296,6 +343,7 @@ public class MainActivity extends Activity {
         addTool(tools, "BUILD", this::buildProject);
         addTool(tools, "RUN", this::runEmulator);
         addTool(tools, "API", this::showApiHelp);
+        addTool(tools, "GUIDE", this::showGuide);
         toolsScroll.addView(tools);
         root.addView(toolsScroll);
 
@@ -309,17 +357,6 @@ public class MainActivity extends Activity {
         editorHeader.addView(fill, new LinearLayout.LayoutParams(0, 1, 1));
         editorHeader.addView(text("C  |  GBDK", 11, cyan, true));
         root.addView(editorHeader, new LinearLayout.LayoutParams(-1, dp(30)));
-
-        completionScroll = new HorizontalScrollView(this);
-        completionScroll.setHorizontalScrollBarEnabled(false);
-        completionScroll.setBackgroundColor(completionBarBackgroundColor);
-        completionScroll.setVisibility(View.GONE);
-        completionItems = new LinearLayout(this);
-        completionItems.setOrientation(LinearLayout.HORIZONTAL);
-        completionItems.setGravity(Gravity.CENTER_VERTICAL);
-        completionItems.setPadding(dp(5), dp(3), dp(5), dp(3));
-        completionScroll.addView(completionItems);
-        root.addView(completionScroll, new LinearLayout.LayoutParams(-1, dp(36)));
 
         editor = new CodeEditorView(this, navy, white, cyan, gutterColor, hintColor);
         editor.setLineNumbersVisible(lineNumbers);
@@ -336,8 +373,33 @@ public class MainActivity extends Activity {
             }
             @Override public void afterTextChanged(android.text.Editable s) { }
         });
+        editor.setOnCursorChangedListener(() -> {
+            if (!highlighting && !applyingCompletion) {
+                updateStatus();
+                updateAutoComplete();
+            }
+        });
         editor.input.setOnKeyListener((view, keyCode, event) -> {
-            if (event.getAction() == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_TAB) {
+            if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+            if (completionPopup != null && completionPopup.isShowing()) {
+                if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                    moveCompletionSelection(1);
+                    return true;
+                }
+                if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+                    moveCompletionSelection(-1);
+                    return true;
+                }
+                if (keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_TAB) {
+                    commitSelectedCompletion();
+                    return true;
+                }
+                if (keyCode == KeyEvent.KEYCODE_ESCAPE) {
+                    dismissCompletions();
+                    return true;
+                }
+            }
+            if (keyCode == KeyEvent.KEYCODE_TAB) {
                 int start = Math.max(0, editor.input.getSelectionStart());
                 editor.input.getText().insert(start, "    ");
                 return true;
@@ -435,7 +497,7 @@ public class MainActivity extends Activity {
                 items = new String[]{"Font size", "Toggle line numbers", "Toggle word wrap", "Themes..."};
                 break;
             default:
-                items = new String[]{"GBDK API help", "Keyboard shortcuts", "About KIX Game Boy Studio"};
+                items = new String[]{"Game Boy Development Guide", "GBDK API help", "Keyboard shortcuts", "About KIX Game Boy Studio"};
                 break;
         }
         for (String item : items) popup.getMenu().add(item);
@@ -473,6 +535,7 @@ public class MainActivity extends Activity {
                 editor.input.setHorizontallyScrolling(!wordWrap);
                 break;
             case "Themes...": showThemeDialog(); break;
+            case "Game Boy Development Guide": showGuide(); break;
             case "GBDK API help": showApiHelp(); break;
             case "Keyboard shortcuts": showShortcuts(); break;
             case "About KIX Game Boy Studio": showAbout(); break;
@@ -671,17 +734,62 @@ public class MainActivity extends Activity {
     }
 
     private void showExamples() {
-        String[] names = {"Hello World", "Button Input", "Background Tiles"};
-        new AlertDialog.Builder(this).setTitle("GBDK examples")
-                .setItems(names, (dialog, which) -> {
-                    if (which == 0) editor.input.setText(defaultSource());
-                    if (which == 1) editor.input.setText(inputExample());
-                    if (which == 2) editor.input.setText(tileExample());
-                    currentName = names[which].toLowerCase().replace(' ', '_') + ".c";
-                    currentUri = null;
-                    currentFile = new File(getFilesDir(), "projects/HelloGameBoy/" + currentName);
-                    updateFileTitle();
-                }).show();
+        try {
+            String[] files = getAssets().list("examples");
+            if (files == null || files.length == 0) {
+                Toast.makeText(this, "No examples found", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            java.util.Arrays.sort(files);
+            ArrayList<String> labels = new ArrayList<>();
+            ArrayList<String> sourceFiles = new ArrayList<>();
+            for (String file : files) {
+                if (!file.toLowerCase(java.util.Locale.ROOT).endsWith(".c")) continue;
+                sourceFiles.add(file);
+                labels.add(exampleTitle(file));
+            }
+            if (sourceFiles.isEmpty()) return;
+            new AlertDialog.Builder(this).setTitle("Game Boy C examples (" + sourceFiles.size() + ")")
+                    .setItems(labels.toArray(new String[0]), (dialog, which) -> {
+                        String fileName = sourceFiles.get(which);
+                        try {
+                            editor.input.setText(readAssetText("examples/" + fileName));
+                            currentName = fileName;
+                            currentUri = null;
+                            currentFile = new File(getFilesDir(), "projects/Examples/" + fileName);
+                            updateFileTitle();
+                            editor.input.requestFocus();
+                            updateStatus();
+                            printOutput("Loaded example: " + fileName + "\n");
+                        } catch (Exception error) {
+                            Toast.makeText(this, "Could not load example: " + error.getMessage(), Toast.LENGTH_LONG).show();
+                        }
+                    }).show();
+        } catch (Exception error) {
+            Toast.makeText(this, "Examples could not be listed: " + error.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private String exampleTitle(String fileName) {
+        String value = fileName.replace(".c", "").replace('_', ' ').replace('-', ' ');
+        String[] words = value.split("\\s+");
+        StringBuilder title = new StringBuilder();
+        for (String word : words) {
+            if (word.isEmpty()) continue;
+            if (title.length() > 0) title.append(' ');
+            title.append(Character.toUpperCase(word.charAt(0))).append(word.substring(1));
+        }
+        return title.toString();
+    }
+
+    private String readAssetText(String path) throws Exception {
+        StringBuilder content = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(getAssets().open(path), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) content.append(line).append('\n');
+        }
+        return content.toString();
     }
 
     private void showFindDialog() {
@@ -730,92 +838,218 @@ public class MainActivity extends Activity {
     }
 
     private void updateAutoComplete() {
-        if (editor == null || completionItems == null || completionScroll == null) return;
+        updateAutoComplete(false);
+    }
+
+    private void updateAutoComplete(boolean force) {
+        if (editor == null) return;
         String source = editor.input.getText().toString();
         int cursor = editor.input.getSelectionStart();
-        if (cursor < 0 || cursor > source.length()) {
-            completionScroll.setVisibility(View.GONE);
+        if (cursor < 0 || cursor > source.length() || isInsideCommentOrString(source, cursor)) {
+            dismissCompletions();
             return;
         }
-
         int start = cursor;
         while (start > 0 && isIdentifierCharacter(source.charAt(start - 1))) start--;
         String prefix = source.substring(start, cursor);
-        if (prefix.length() == 0) {
-            completionScroll.setVisibility(View.GONE);
+        if (prefix.isEmpty() && !force) {
+            dismissCompletions();
             return;
         }
-
-        int lineStart = cursor == 0 ? -1 : source.lastIndexOf('\n', cursor - 1);
-        String currentLine = source.substring(lineStart + 1, cursor);
-        if (currentLine.contains("//") || currentLine.trim().startsWith("*")) {
-            completionScroll.setVisibility(View.GONE);
-            return;
-        }
-
-        java.util.ArrayList<String> matches = new java.util.ArrayList<>();
-        for (String item : COMPLETION_SYMBOLS) {
-            if (item.regionMatches(true, 0, prefix, 0, prefix.length())
-                    && !item.equalsIgnoreCase(prefix) && !matches.contains(item)) {
-                matches.add(item);
-                if (matches.size() >= 8) break;
-            }
-        }
-
-        completionItems.removeAllViews();
+        ArrayList<CompletionEntry> matches = collectCompletions(source, prefix);
         if (matches.isEmpty()) {
-            completionScroll.setVisibility(View.GONE);
+            dismissCompletions();
             return;
         }
-
-        TextView label = text("AUTO", 9, cyan, true);
-        label.setGravity(Gravity.CENTER);
-        label.setPadding(dp(7), dp(5), dp(7), dp(5));
-        completionItems.addView(label);
-        for (String match : matches) {
-            TextView chip = text(match, 10, yellow, true);
-            chip.setGravity(Gravity.CENTER);
-            chip.setPadding(dp(9), dp(6), dp(9), dp(6));
-            GradientDrawable shape = new GradientDrawable();
-            shape.setColor(buttonColor);
-            shape.setStroke(dp(1), buttonBorderColor);
-            shape.setCornerRadius(dp(5));
-            chip.setBackground(shape);
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(29));
-            params.setMargins(dp(3), 0, dp(3), 0);
-            completionItems.addView(chip, params);
-            chip.setOnClickListener(v -> insertAutoComplete(match));
-        }
-        completionScroll.setVisibility(View.VISIBLE);
+        currentSuggestions = matches;
+        completionSelection = 0;
+        renderCompletions();
     }
 
-    private void insertAutoComplete(String completion) {
-        if (editor == null) return;
+    private boolean isInsideCommentOrString(String source, int cursor) {
+        boolean lineComment = false, blockComment = false, string = false, character = false, escaped = false;
+        for (int i = 0; i < cursor; i++) {
+            char c = source.charAt(i);
+            char next = i + 1 < cursor ? source.charAt(i + 1) : '\0';
+            if (lineComment) {
+                if (c == '\n') lineComment = false;
+                continue;
+            }
+            if (blockComment) {
+                if (c == '*' && next == '/') { blockComment = false; i++; }
+                continue;
+            }
+            if (string || character) {
+                if (escaped) { escaped = false; continue; }
+                if (c == '\\') { escaped = true; continue; }
+                if (string && c == '"') string = false;
+                else if (character && c == '\'') character = false;
+                continue;
+            }
+            if (c == '/' && next == '/') { lineComment = true; i++; }
+            else if (c == '/' && next == '*') { blockComment = true; i++; }
+            else if (c == '"') string = true;
+            else if (c == '\'') character = true;
+        }
+        return lineComment || blockComment || string || character;
+    }
+
+    private ArrayList<CompletionEntry> collectCompletions(String source, String prefix) {
+        ArrayList<CompletionEntry> result = new ArrayList<>();
+        addDeclaredSymbols(result, source, prefix);
+        for (String[] item : BUILTIN_COMPLETIONS) {
+            addCompletion(result, item[0], item[1], item[2], prefix);
+        }
+        java.util.regex.Matcher macroMatcher = Pattern.compile("(?m)^\\s*#\\s*define\\s+([A-Za-z_]\\w*)").matcher(source);
+        while (macroMatcher.find()) addCompletion(result, macroMatcher.group(1), "Macro", "Defined in this source file", prefix);
+        java.util.regex.Matcher enumMatcher = Pattern.compile("\\b([A-Z][A-Z0-9_]*)\\b(?=\\s*(?:=|,))").matcher(source);
+        while (enumMatcher.find()) addCompletion(result, enumMatcher.group(1), "Constant", "Constant declared in this file", prefix);
+        return result;
+    }
+
+    private void addDeclaredSymbols(ArrayList<CompletionEntry> result, String source, String prefix) {
+        String type = "(?:UINT8|INT8|UINT16|INT16|BYTE|UBYTE|WORD|BOOLEAN|char|int|short|long|float|double|void|struct\\s+[A-Za-z_]\\w*)";
+        String modifiers = "(?:(?:static|const|volatile|unsigned|signed|inline)\\s+)*";
+        Pattern functions = Pattern.compile("\\b" + modifiers + type + "\\s+\\**\\s*([A-Za-z_]\\w*)\\s*\\(");
+        java.util.regex.Matcher functionMatcher = functions.matcher(source);
+        while (functionMatcher.find()) {
+            String name = functionMatcher.group(1);
+            if (!"if".equals(name) && !"while".equals(name) && !"for".equals(name) && !"switch".equals(name))
+                addCompletion(result, name, "Function", "Function declared in this project", prefix);
+        }
+
+        Pattern variables = Pattern.compile("(?m)^\\s*" + modifiers + type
+                + "\\s*\\**\\s*([A-Za-z_]\\w*)\\s*(?:\\[[^\\]]*\\])?\\s*(?==|;|,)");
+        java.util.regex.Matcher variableMatcher = variables.matcher(source);
+        while (variableMatcher.find()) addCompletion(result, variableMatcher.group(1), "Variable", "Variable declared in this project", prefix);
+    }
+
+    private void addCompletion(ArrayList<CompletionEntry> result, String name, String kind,
+                               String description, String prefix) {
+        if (name == null || name.isEmpty()) return;
+        if (!prefix.isEmpty() && !name.regionMatches(true, 0, prefix, 0, prefix.length())) return;
+        if (name.equalsIgnoreCase(prefix)) return;
+        for (CompletionEntry existing : result) if (existing.name.equals(name)) return;
+        result.add(new CompletionEntry(name, kind, description));
+    }
+
+    private void ensureCompletionPopup() {
+        if (completionPopup != null) return;
+        completionList = new LinearLayout(this);
+        completionList.setOrientation(LinearLayout.VERTICAL);
+        completionList.setPadding(dp(2), dp(2), dp(2), dp(2));
+        completionList.setBackgroundColor(completionBackgroundColor);
+        completionPopup = new PopupWindow(completionList, dp(300), dp(240), false);
+        completionPopup.setBackgroundDrawable(new ColorDrawable(completionBackgroundColor));
+        completionPopup.setFocusable(false);
+        completionPopup.setTouchable(true);
+        completionPopup.setOutsideTouchable(false);
+        completionPopup.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
+        completionPopup.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
+        completionPopup.setElevation(dp(8));
+    }
+
+    private void renderCompletions() {
+        if (currentSuggestions.isEmpty() || editor == null) { dismissCompletions(); return; }
+        ensureCompletionPopup();
+        completionList.removeAllViews();
+        int count = Math.min(7, currentSuggestions.size());
+        for (int i = 0; i < count; i++) {
+            final int index = i;
+            CompletionEntry entry = currentSuggestions.get(i);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(7), 0, dp(7), 0);
+            row.setBackgroundColor(i == completionSelection ? 0xFF42536F : completionBackgroundColor);
+
+            TextView kind = text(entry.kind.toUpperCase(java.util.Locale.ROOT), 8,
+                    i == completionSelection ? 0xFFFFFFFF : cyan, true);
+            kind.setGravity(Gravity.CENTER_VERTICAL);
+            row.addView(kind, new LinearLayout.LayoutParams(dp(65), -1));
+
+            TextView name = text(entry.name, 12, i == completionSelection ? 0xFFFFFFFF : yellow, true);
+            name.setGravity(Gravity.CENTER_VERTICAL);
+            row.addView(name, new LinearLayout.LayoutParams(0, -1, 1));
+
+            TextView detail = text(entry.description, 8, i == completionSelection ? 0xFFE2E8F0 : hintColor, false);
+            detail.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+            row.addView(detail, new LinearLayout.LayoutParams(-2, -1));
+
+            completionList.addView(row, new LinearLayout.LayoutParams(-1, dp(38)));
+            row.setOnClickListener(v -> insertAutoComplete(currentSuggestions.get(index)));
+        }
+
+        int height = dp(count * 38 + 4);
+        int cursor = Math.max(0, Math.min(editor.input.getSelectionStart(), editor.input.length()));
+        android.text.Layout layout = editor.input.getLayout();
+        int xOffset = dp(4), yOffset = dp(4);
+        if (layout != null) {
+            int line = layout.getLineForOffset(cursor);
+            xOffset += (int) layout.getPrimaryHorizontal(cursor) - editor.input.getScrollX();
+            yOffset += editor.input.getPaddingTop() + layout.getLineBottom(line) - editor.input.getScrollY();
+        }
+        if (completionPopup.isShowing()) {
+            completionPopup.update(editor.input, xOffset, yOffset, dp(300), height);
+        } else {
+            completionPopup.setHeight(height);
+            editor.input.post(() -> {
+                if (completionPopup != null && !completionPopup.isShowing()
+                        && editor != null && editor.input.hasFocus()) {
+                    completionPopup.showAsDropDown(editor.input, xOffset, yOffset, Gravity.START);
+                }
+            });
+        }
+    }
+
+    private void moveCompletionSelection(int direction) {
+        if (currentSuggestions.isEmpty()) return;
+        int max = Math.min(7, currentSuggestions.size()) - 1;
+        completionSelection = Math.max(0, Math.min(max, completionSelection + direction));
+        renderCompletions();
+    }
+
+    private void commitSelectedCompletion() {
+        if (currentSuggestions.isEmpty()) { dismissCompletions(); return; }
+        int index = Math.max(0, Math.min(completionSelection, currentSuggestions.size() - 1));
+        insertAutoComplete(currentSuggestions.get(index));
+    }
+
+    private void dismissCompletions() {
+        if (completionPopup != null && completionPopup.isShowing()) completionPopup.dismiss();
+    }
+
+    private void insertAutoComplete(CompletionEntry completion) {
+        if (editor == null || completion == null) return;
         android.text.Editable editable = editor.input.getText();
         int cursor = editor.input.getSelectionStart();
         if (cursor < 0) cursor = editable.length();
         cursor = Math.min(cursor, editable.length());
         int start = cursor;
         while (start > 0 && isIdentifierCharacter(editable.charAt(start - 1))) start--;
-        editable.replace(start, cursor, completion);
-        int newCursor = start + completion.length();
-        editor.input.setSelection(Math.min(newCursor, editable.length()));
+
+        applyingCompletion = true;
+        try {
+            editable.replace(start, cursor, completion.name);
+            int newCursor = start + completion.name.length();
+            if ("Function".equals(completion.kind)
+                    && (newCursor >= editable.length() || editable.charAt(newCursor) != '(')) {
+                editable.insert(newCursor, "()");
+                newCursor++;
+            }
+            editor.input.setSelection(Math.min(newCursor, editable.length()));
+        } finally {
+            applyingCompletion = false;
+        }
+        dismissCompletions();
         editor.input.requestFocus();
-        completionScroll.setVisibility(View.GONE);
         updateStatus();
     }
 
     private void showAutocomplete() {
-        String[] suggestions = {
-                "void main(void)", "wait_vbl_done();", "DISPLAY_ON;", "DISPLAY_OFF;",
-                "joypad();", "set_bkg_data();", "set_bkg_tiles();", "set_sprite_data();",
-                "move_sprite();", "set_sprite_tile();", "SHOW_BKG;", "SHOW_SPRITES;"
-        };
-        new AlertDialog.Builder(this).setTitle("GBDK quick insert").setItems(suggestions, (d, which) -> {
-            int start = Math.max(0, editor.input.getSelectionStart());
-            editor.input.getText().insert(start, suggestions[which]);
-            editor.input.setSelection(Math.min(start + suggestions[which].length(), editor.input.length()));
-        }).show();
+        updateAutoComplete(true);
+        if (completionPopup == null || !completionPopup.isShowing())
+            Toast.makeText(this, "Type a name or select a symbol to see suggestions", Toast.LENGTH_SHORT).show();
     }
 
     private void showFontDialog() {
@@ -825,6 +1059,30 @@ public class MainActivity extends Activity {
             prefs.edit().putFloat("font_size", fontSize).apply();
             editor.setFontSize(fontSize);
         }).show();
+    }
+
+    private void showGuide() {
+        try {
+            TextView content = text(readAssetText("guide/gameboy_guide.txt"), 13, white, false);
+            content.setTypeface(Typeface.MONOSPACE);
+            content.setTextIsSelectable(true);
+            content.setLineSpacing(dp(4), 1.0f);
+            content.setPadding(dp(12), dp(12), dp(12), dp(12));
+            ScrollView scroll = new ScrollView(this);
+            scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
+            AlertDialog dialog = new AlertDialog.Builder(this)
+                    .setTitle("Game Boy Development Guide")
+                    .setView(scroll)
+                    .setPositiveButton("CLOSE", null)
+                    .create();
+            dialog.show();
+            if (dialog.getWindow() != null) {
+                int height = (int) (getResources().getDisplayMetrics().heightPixels * 0.82f);
+                dialog.getWindow().setLayout(WindowManager.LayoutParams.MATCH_PARENT, height);
+            }
+        } catch (Exception error) {
+            Toast.makeText(this, "Guide could not be opened: " + error.getMessage(), Toast.LENGTH_LONG).show();
+        }
     }
 
     private void showApiHelp() {
@@ -842,7 +1100,7 @@ public class MainActivity extends Activity {
 
     private void showAbout() {
         new AlertDialog.Builder(this).setTitle("KIX Game Boy Studio")
-                .setMessage("Version 1.3.0\nMade by khalilxmodz™\n\nPortrait Android C IDE with a Turbo C-style editor.\n\nFeatures: live C/GBDK autocomplete and six selectable themes.\n\nCompiler: GBDK Emscripten 1.0.2 (legacy GBZ80 target), running as WebAssembly in Android WebView. This is not current GBDK-2020 4.x.\n\nEmulator: Peanut-GB, original DMG mode. Audio and Game Boy Color are not included in this build.")
+                .setMessage("Version 1.4.0\nMade by khalilxmodz™\n\nPortrait Android C IDE with a Turbo C-style editor.\n\nFeatures: contextual IntelliSense, project symbol completion, a built-in Game Boy development guide, a multi-file C example library and six selectable themes.\n\nCompiler: GBDK Emscripten 1.0.2 (legacy GBZ80 target), running as WebAssembly in Android WebView. This is not current GBDK-2020 4.x.\n\nEmulator: Peanut-GB, original DMG mode. Audio and Game Boy Color are not included in this build.")
                 .setPositiveButton("OK", null).show();
     }
 
@@ -1058,6 +1316,7 @@ public class MainActivity extends Activity {
             column = before.length() - last;
         }
         statusLine.setText("Ln " + line + "  Col " + column + "  INS  UTF-8");
+        editor.setCurrentLine(line);
     }
 
     private void updateFileTitle() {
@@ -1108,6 +1367,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        dismissCompletions();
         if (compiler != null) {
             compiler.destroy();
             compiler = null;

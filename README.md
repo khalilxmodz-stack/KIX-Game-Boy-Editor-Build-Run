@@ -9,8 +9,11 @@ A portrait Android C IDE for Nintendo Game Boy homebrew, with a classic Turbo C-
 - C syntax highlighting and line numbers.
 - Open and save source files through Android's Storage Access Framework.
 - Local project creation with `main.c`, Makefile and README.
-- Starter examples for Hello World, button input and background tiles.
-- Find, go-to-line, GBDK quick insert, font size, line numbers and word wrap.
+- A built-in library of standalone C examples covering input, tiles, sprites, movement, scrolling, timing, arrays, functions, structures and simple game states.
+- Contextual Visual Studio-style IntelliSense for C/GBDK keywords, APIs, macros, local/global variables and functions declared in the current source.
+- A non-focusable completion popup that keeps the Android keyboard open while typing and selecting suggestions.
+- A scrollable Game Boy development guide covering hardware, display, tiles, sprites, input, timing, memory and project structure.
+- An adaptive line-number gutter with a highlighted active line, Find, Go to line, font size and word wrap.
 - Local draft recovery.
 
 ## GBDK compiler
@@ -52,7 +55,7 @@ GitHub Actions installs Android NDK 27.2.12479018 and CMake 3.22.1, stages the G
 - `armeabi-v7a`
 - `arm64-v8a`
 
-Download the `KIX-Game-Boy-Studio-debug` artifact from the completed Android APK workflow.
+Download the `KIX-Game-Boy-Studio-debug` artifact from the completed Android APK workflow. Current app version: **1.4.0**.
 
 ## Target
 
@@ -67,3 +70,10 @@ Download the `KIX-Game-Boy-Studio-debug` artifact from the completed Android APK
 - App: **khalilxmodz™**
 - Compiler: **GBDK Emscripten** and SDCC; see `app/src/main/assets/compiler/THIRD_PARTY_NOTICES.txt` and `SDCC-COPYING` inside the APK assets.
 - Emulator: **Peanut-GB** by Mahyar Koshkouei, with additional upstream attributions in its header and license.
+
+
+## Learning material
+
+- `app/src/main/assets/guide/gameboy_guide.txt` is packaged in the app and opened by the **GUIDE** toolbar button or Help menu.
+- `app/src/main/assets/examples/` contains independent C starter programs. Use **File → Examples** to load one into the editor.
+- IntelliSense extracts function and variable declarations from the open source file and combines them with the classic GBDK GBZ80 API symbol set. This editor's compiler remains the legacy GBZ80 toolchain described above.
