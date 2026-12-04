@@ -597,5 +597,32 @@ This release targets classic DMG software with the legacy GBZ80 compiler. It doe
 
 MiniGB APU provides the four DMG sound channels. Audio is generated once per emulated frame, an efficient approximation rather than a cycle-perfect audio model. Test timing-sensitive sound on another emulator or real hardware when accuracy is critical.
 
+============================================================
+34 — COMPLETE EXAMPLE: KIX SKY RAID AIR COMBAT
+============================================================
+The examples menu contains air_combat.c, a complete single-file vertical airplane combat game for the original DMG.
+
+Open File -> Examples -> Air Combat. The source is copied into the current project. Press BUILD, then RUN.
+
+Controls:
+D-pad moves the fighter.
+A fires the main cannon.
+B uses one of three smart bombs.
+START pauses or resumes the mission.
+After Game Over, START returns to the title screen; START launches a new flight.
+
+Game systems demonstrated:
+- A title screen, active game, pause state and game-over state.
+- Player and enemy aircraft made from 8x8 sprite tiles.
+- Player projectiles and enemy projectiles.
+- Sprite collision checks, explosions and temporary invulnerability.
+- Score, lives, limited smart bombs and increasingly difficult waves.
+- DMG APU sound effects for weapons and explosions.
+- A multi-function C program organised with structs and helper functions.
+
+Study the functions start_game(), update_player(), update_projectiles(), update_enemies(), explode_enemy() and update_wave(). Try changing the player speed, enemy spawn timer, number of lives, firing cooldown or wave target. Build after each small change.
+
+The game uses only DMG-compatible 8x8 sprites and the legacy GBDK API bundled with this editor. It is a compact starter game, not a cycle-perfect simulation of real military aircraft.
+
 END OF GUIDE
 KIX GAME BOY STUDIO · BY KHALILXMODZ™
