@@ -84,9 +84,9 @@ public class EmulatorActivity extends Activity {
     private final Runnable frameLoop = new Runnable() {
         @Override public void run() {
             if (!running || !loaded || destroyed) return;
-            short[] pcm = soundEnabled && audioTrack != null ? audioFrame : null;
+            short[] pcm = audioFrame;
             if (nativeRunFrame(pixels, pcm)) {
-                if (pcm != null) writeAudioFrame(pcm);
+                if (soundEnabled && audioTrack != null) writeAudioFrame(pcm);
                 bitmap.setPixels(pixels, 0, SCREEN_WIDTH, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
                 screenView.postInvalidateOnAnimation();
                 handler.postDelayed(this, 16);
