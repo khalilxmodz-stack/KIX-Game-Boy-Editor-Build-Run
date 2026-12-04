@@ -88,7 +88,7 @@ The APU models:
 
 The source and license are included in app/src/main/cpp/minigb_apu.c, minigb_apu.h and third_party/MiniGB-APU-LICENSE. MiniGB APU is distributed under the MIT license. Upstream source: [deltabeard/Peanut-GB](https://github.com/deltabeard/Peanut-GB/tree/master/examples/sdl2/minigb_apu).
 
-Audio is generated once per emulated frame. This is a lightweight mobile implementation, not a cycle-perfect audio timing model.
+The emulator frame loop is paced close to the DMG's native 59.73 Hz refresh rate (70,224 CPU cycles per frame) so audio does not drift simply because the phone is rendering frames too quickly. Audio is generated once per emulated frame, so this remains a lightweight approximation rather than a cycle-perfect audio timing model.
 
 ## IntelliSense-style completion
 
