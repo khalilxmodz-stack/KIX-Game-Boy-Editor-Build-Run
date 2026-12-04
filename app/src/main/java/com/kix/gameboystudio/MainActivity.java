@@ -267,7 +267,7 @@ public class MainActivity extends Activity {
         applySyntaxHighlighting();
         updateStatus();
         renderFileTabs();
-        printOutput("KIX Game Boy Studio 1.8.0 ready.\n26 editor themes, C learning guide, multi-file C workspace and embedded DMG build pipeline.\n");
+        printOutput("KIX Game Boy Studio 1.9.0 ready.\n26 editor themes, C learning guide, multi-file workspace and KIX Sky Raid air-combat game.\n");
     }
 
     private void initializeWorkspace() {
@@ -553,7 +553,7 @@ public class MainActivity extends Activity {
         titleBar.addView(text("  GAME BOY STUDIO", 14, white, true));
         View spacer = new View(this);
         titleBar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1));
-        titleBar.addView(text("1.8.0", 11, yellow, true));
+        titleBar.addView(text("1.9.0", 11, yellow, true));
         root.addView(titleBar, new LinearLayout.LayoutParams(-1, dp(44)));
 
         HorizontalScrollView menusScroll = new HorizontalScrollView(this);
@@ -1853,7 +1853,7 @@ public class MainActivity extends Activity {
 
     private void showAbout() {
         new AlertDialog.Builder(this).setTitle("KIX Game Boy Studio")
-                .setMessage("Version 1.8.0\nMade by khalilxmodz™\n\nPortrait Android C IDE with a Turbo C-style editor.\n\nFeatures: contextual IntelliSense, keyboard input stability, project-wide source file tabs, Game Boy and C language guides, a multi-file C example library, 26 selectable themes and compact code completion.\n\nCompiler: GBDK Emscripten 1.0.2 (legacy GBZ80 target), running as WebAssembly in Android WebView. This is not current GBDK-2020 4.x.\n\nEmulator: Peanut-GB, original DMG mode. MiniGB APU stereo sound supports all four original DMG sound channels. Game Boy Color is not included.")
+                .setMessage("Version 1.9.0\nMade by khalilxmodz™\n\nPortrait Android C IDE with a Turbo C-style editor.\n\nFeatures: contextual IntelliSense, keyboard input stability, project-wide source file tabs, Game Boy and C language guides, a multi-file C example library, 26 selectable themes, compact code completion and the KIX Sky Raid airplane-combat game example.\n\nCompiler: GBDK Emscripten 1.0.2 (legacy GBZ80 target), running as WebAssembly in Android WebView. This is not current GBDK-2020 4.x.\n\nEmulator: Peanut-GB, original DMG mode. MiniGB APU stereo sound supports all four original DMG sound channels. Game Boy Color is not included.")
                 .setPositiveButton("OK", null).show();
     }
 
