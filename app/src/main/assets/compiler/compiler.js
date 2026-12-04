@@ -212,14 +212,83 @@ function loadAsset(path) {
         });
 }
 
+function formatToolDiagnostics(module) {
+    var stderr = Array.isArray(module.__stderrLines) ? module.__stderrLines : [];
+    var stdout = Array.isArray(module.__stdoutLines) ? module.__stdoutLines : [];
+    var details = [];
+    stderr.slice(-16).forEach(function (line) {
+        if (line && details.indexOf("[stderr] " + line) < 0) details.push("[stderr] " + line);
+    });
+    stdout.slice(-8).forEach(function (line) {
+        if (line && details.indexOf(line) < 0) details.push(line);
+    });
+    return details.join("\\n");
+}
+
+function validateProjectIncludes(files, bundledHeaders) {
+    var projectNames = Object.create(null);
+    var bundledNames = Object.create(null);
+    files.forEach(function (file) { projectNames[file.name] = true; });
+    (bundledHeaders || []).forEach(function (path) {
+        var normalized = String(path).replace(/^include\//, "");
+        bundledNames[normalized] = true;
+    });
+
+    var includePattern = /^\s*#\s*include\s*"([^"]+)"/gm;
+    files.forEach(function (file) {
+        var match;
+        while ((match = includePattern.exec(file.content)) !== null) {
+            var includeName = match[1].replace(/^\.\//, "");
+            if (!projectNames[includeName] && !bundledNames[includeName]) {
+                throw new Error("Missing header '" + includeName + "' included by "
+                    + file.name + ". Add the matching .h file to this project (FILES), "
+                    + "or correct the #include filename and letter casing.");
+            }
+        }
+        includePattern.lastIndex = 0;
+    });
+}
+
 function callTool(module, args, expectedOutput, label) {
     log("[BUILD] " + label);
     module.__exitStatus = 0;
-    module.callMain(args);
-    if (module.__exitStatus && module.__exitStatus !== 0) {
-        throw new Error(label + " exited with code " + module.__exitStatus);
+    if (Array.isArray(module.__stdoutLines)) module.__stdoutLines.length = 0;
+    if (Array.isArray(module.__stderrLines)) module.__stderrLines.length = 0;
+
+    var thrown = null;
+    try {
+        module.callMain(args);
+    } catch (error) {
+        thrown = error;
     }
-    return readVirtualFile(module, expectedOutput);
+
+    var status = Number(module.__exitStatus || 0);
+    if (thrown && status === 0) {
+        var thrownText = thrown && (thrown.stack || thrown.message)
+            ? (thrown.stack || thrown.message) : String(thrown);
+        throw new Error(label + " threw an exception: " + thrownText);
+    }
+
+    if (status !== 0) {
+        var diagnostics = formatToolDiagnostics(module);
+        log("[DIAGNOSTIC] " + label + " command: " + args.join(" "));
+        if (!diagnostics) {
+            diagnostics = "The tool returned exit code " + status
+                + " without writing to stdout/stderr. Check the source path and every #include path.";
+            log("[DIAGNOSTIC] " + diagnostics);
+        }
+        throw new Error(label + " exited with code " + status
+            + (diagnostics ? "\\nCompiler diagnostics:\\n" + diagnostics : ""));
+    }
+
+    try {
+        return readVirtualFile(module, expectedOutput);
+    } catch (error) {
+        var fsError = error && error.message ? error.message : String(error);
+        var detail = formatToolDiagnostics(module);
+        throw new Error(label + " did not create its expected output " + expectedOutput
+            + ". " + fsError + (detail ? "\\nCompiler output:\\n" + detail : ""));
+    }
 }
 
 function toBase64(bytes) {
@@ -265,6 +334,8 @@ window.compileProject = async function (projectFiles) {
         await loadCompilerModules();
 
         var manifest = await loadResources();
+        validateProjectIncludes(normalizedFiles, manifest.headers);
+        log("[BUILD] Project header references validated.");
         var headerData = await Promise.all(manifest.headers.map(function (path) { return loadAsset(path); }));
         var linkerData = await Promise.all(manifest.linkerFiles.map(function (path) { return loadAsset(path); }));
         var preprocessor = modules.sdcpp;
@@ -287,12 +358,22 @@ window.compileProject = async function (projectFiles) {
             var preprocessedPath = stem + ".i";
             var assemblyPath = stem + ".asm";
             var objectPath = stem + ".o";
+            var sourceVirtualPath = "/src/" + file.name;
+            if (!preprocessor.FS.analyzePath(sourceVirtualPath).exists) {
+                throw new Error("Project source was not copied into the compiler: " + sourceVirtualPath);
+            }
+            if (!preprocessor.FS.analyzePath("/gbdk/include/gb/gb.h").exists) {
+                throw new Error("The bundled GBDK headers are incomplete: /gbdk/include/gb/gb.h is missing.");
+            }
             var preprocessorArgs = [
                 "-Wall", "-lang-c++", "-DSDCC=1", "-DSDCC_PORT=gbz80",
                 "-DSDCC_PLAT=gb", "-DSDCC_MODEL_SMALL", "-DGB=1",
                 "-DGAMEBOY=1", "-DINT_16_BITS", "-D__LCC__",
-                "-I/gbdk/include", "-I/src", "/src/" + file.name, preprocessedPath
+                "-I/gbdk/include", "-I/src", sourceVirtualPath, preprocessedPath
             ];
+            log("[DIAGNOSTIC] Preprocessor input: " + sourceVirtualPath
+                + " (" + preprocessor.FS.stat(sourceVirtualPath).size + " bytes)");
+            log("[DIAGNOSTIC] Include roots: /gbdk/include, /src");
             callTool(preprocessor, preprocessorArgs, preprocessedPath, "C preprocessor · " + file.name);
             writeVirtualFile(compiler, preprocessedPath, readVirtualFile(preprocessor, preprocessedPath));
             var compilerArgs = [

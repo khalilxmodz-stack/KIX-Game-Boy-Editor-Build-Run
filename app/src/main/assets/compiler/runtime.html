@@ -22,18 +22,33 @@
             return response.arrayBuffer();
         })
         .then(function (wasmBinary) {
+            var stdoutLines = [];
+            var stderrLines = [];
+            function remember(target, value) {
+                target.push(String(value));
+                if (target.length > 80) target.shift();
+            }
+
             window.Module = {
                 ENVIRONMENT: "WEB",
                 wasmBinary: wasmBinary,
                 noInitialRun: true,
                 noExitRuntime: true,
                 __exitStatus: 0,
+                __stdoutLines: stdoutLines,
+                __stderrLines: stderrLines,
                 quit: function (status, error) {
                     window.Module.__exitStatus = status;
                     throw error;
                 },
-                print: function (value) { send("log", value); },
-                printErr: function (value) { send("log", value); },
+                print: function (value) {
+                    remember(stdoutLines, value);
+                    send("log", value);
+                },
+                printErr: function (value) {
+                    remember(stderrLines, value);
+                    send("log", "[stderr] " + value);
+                },
                 onRuntimeInitialized: function () {
                     send("ready", "ready");
                 },
