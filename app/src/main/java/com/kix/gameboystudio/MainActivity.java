@@ -15,7 +15,6 @@ import android.view.Gravity;
 import android.view.animation.AlphaAnimation;
 import android.view.animation.DecelerateInterpolator;
 import android.view.KeyEvent;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
@@ -35,6 +34,7 @@ import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.FileInputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -42,6 +42,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 public class MainActivity extends Activity {
     private static final int OPEN_SOURCE = 100;
@@ -52,13 +54,17 @@ public class MainActivity extends Activity {
     private LinearLayout root;
     private FrameLayout appContainer;
     private boolean autoIndenting = false;
+    private boolean programmaticEdit = false;
     private int lastChangeStart = -1;
     private int lastChangeBefore = 0;
     private int lastChangeCount = 0;
     private CodeEditorView editor;
     private TextView fileTitle;
     private TextView statusLine;
-    private TextView outputText;
+    private final StringBuilder buildMessages = new StringBuilder();
+    private LinearLayout fileTabs;
+    private File projectDirectory;
+    private Runnable editorAssistRunnable;
     private Uri currentUri;
     private File currentFile;
     private String currentName = "main.c";
@@ -135,7 +141,22 @@ public class MainActivity extends Activity {
             {"memset","Function","Fill memory"}, {"memcmp","Function","Compare memory"},
             {"strlen","Function","String length"}, {"strcmp","Function","Compare strings"},
             {"strcpy","Function","Copy a string"}, {"abs","Function","Absolute value"},
-            {"main","Function","Program entry point"}
+            {"main","Function","Program entry point"},
+            {"goto","Keyword","Jump to a label"}, {"extern","Keyword","External declaration"},
+            {"register","Keyword","Register storage hint"}, {"inline","Keyword","Inline function hint"},
+            {"restrict","Keyword","Pointer aliasing hint"}, {"union","Keyword","Shared memory type"},
+            {"_Bool","Type","Boolean integer type"}, {"size_t","Type","Unsigned size type"},
+            {"NULL","Constant","Null pointer constant"}, {"delay","Function","Wait for milliseconds"},
+            {"move_bkg","Function","Move the background layer"}, {"get_bkg_xy_addr","Function","Background map address"},
+            {"get_win_xy_addr","Function","Window map address"}, {"disable_interrupts","Function","Disable interrupts"},
+            {"enable_interrupts","Function","Enable interrupts"}, {"add_VBL","Function","Register VBlank handler"},
+            {"remove_VBL","Function","Remove VBlank handler"}, {"add_LCD","Function","Register LCD handler"},
+            {"remove_LCD","Function","Remove LCD handler"}, {"set_sprite_prop","Function","Set sprite properties"},
+            {"set_bkg_palette_entry","Function","Set a background palette entry"},
+            {"set_sprite_palette_entry","Function","Set a sprite palette entry"},
+            {"set_bkg_submap","Function","Copy part of a background map"},
+            {"memmove","Function","Copy overlapping memory regions"}, {"strcat","Function","Append a string"},
+            {"strncpy","Function","Copy a limited number of characters"}, {"atoi","Function","Convert text to integer"}
     };
 
     private float fontSize = 14f;
@@ -162,21 +183,102 @@ public class MainActivity extends Activity {
         lineNumbers = prefs.getBoolean("line_numbers", true);
         wordWrap = prefs.getBoolean("word_wrap", false);
         fontSize = prefs.getFloat("font_size", 14f);
+        initializeWorkspace();
         applyPalette();
         buildInterface();
         initializeCompiler();
 
         String draft = prefs.getString("draft", null);
         if (draft != null && !draft.isEmpty()) {
-            editor.input.setText(draft);
-            currentName = prefs.getString("file_name", "main.c");
+            currentName = prefs.getString("file_name", currentName);
+            setEditorText(draft);
         } else {
-            editor.input.setText(defaultSource());
+            try { setEditorText(currentFile != null && currentFile.isFile()
+                    ? readLocalText(currentFile) : defaultSource()); }
+            catch (Exception error) { setEditorText(defaultSource()); }
         }
         updateFileTitle();
         applySyntaxHighlighting();
         updateStatus();
-        printOutput("KIX Game Boy Studio 1.5.0\nVisual IntelliSense, learning guide and C example library ready.\nTarget: Nintendo Game Boy DMG / GBZ80\n");
+        renderFileTabs();
+        printOutput("KIX Game Boy Studio 1.6.0 ready.\nMulti-file C workspace and embedded DMG build pipeline.\n");
+    }
+
+    private void initializeWorkspace() {
+        File projectsRoot = new File(getFilesDir(), "projects");
+        if (!projectsRoot.exists()) projectsRoot.mkdirs();
+        projectDirectory = new File(projectsRoot, "HelloGameBoy");
+        String savedDirectory = prefs.getString("project_dir", null);
+        if (savedDirectory != null && !savedDirectory.isEmpty()) {
+            try {
+                File candidate = new File(savedDirectory).getCanonicalFile();
+                String rootPath = projectsRoot.getCanonicalPath() + File.separator;
+                if (candidate.getPath().startsWith(rootPath)) projectDirectory = candidate;
+            } catch (Exception ignored) { }
+        }
+        if (!projectDirectory.exists()) projectDirectory.mkdirs();
+        File mainFile = new File(projectDirectory, "main.c");
+        if (!mainFile.exists()) {
+            try { writeText(mainFile, defaultSource()); } catch (Exception ignored) { }
+        }
+        currentFile = mainFile;
+        String activePath = prefs.getString("active_file", null);
+        if (activePath != null && !activePath.isEmpty()) {
+            try {
+                File candidate = new File(activePath).getCanonicalFile();
+                if (candidate.getParentFile() != null
+                        && candidate.getParentFile().equals(projectDirectory.getCanonicalFile())
+                        && candidate.isFile()) currentFile = candidate;
+            } catch (Exception ignored) { }
+        }
+        currentUri = null;
+        currentName = currentFile.getName();
+        prefs.edit().putString("project_dir", projectDirectory.getAbsolutePath())
+                .putString("active_file", currentFile.getAbsolutePath()).apply();
+    }
+
+    private String readLocalText(File file) throws Exception {
+        StringBuilder content = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) content.append(line).append('\n');
+        }
+        return content.toString();
+    }
+
+    private void setEditorText(String value) {
+        if (editor == null) return;
+        programmaticEdit = true;
+        try {
+            editor.input.setText(value == null ? "" : value);
+            editor.input.setSelection(editor.input.length());
+        } finally { programmaticEdit = false; }
+        updateStatus();
+        scheduleEditorAssist();
+    }
+
+    private void scheduleEditorAssist() {
+        if (editor == null) return;
+        if (editorAssistRunnable == null) {
+            editorAssistRunnable = new Runnable() {
+                @Override public void run() {
+                    if (editor == null || isFinishing() || isDestroyed()) return;
+                    android.text.Editable editable = editor.input.getText();
+                    int composingStart = android.view.inputmethod.BaseInputConnection.getComposingSpanStart(editable);
+                    int composingEnd = android.view.inputmethod.BaseInputConnection.getComposingSpanEnd(editable);
+                    if (composingStart >= 0 && composingEnd >= composingStart) {
+                        editor.input.postDelayed(this, 120);
+                        return;
+                    }
+                    applySyntaxHighlighting();
+                    updateStatus();
+                    updateAutoComplete();
+                }
+            };
+        }
+        editor.input.removeCallbacks(editorAssistRunnable);
+        editor.input.postDelayed(editorAssistRunnable, 100);
     }
 
     private void applyPalette() {
@@ -349,7 +451,9 @@ public class MainActivity extends Activity {
         LinearLayout tools = new LinearLayout(this);
         tools.setPadding(dp(5), dp(5), dp(5), dp(5));
         tools.setGravity(Gravity.CENTER_VERTICAL);
+        addTool(tools, "FILES", this::showProjectFiles);
         addTool(tools, "NEW", this::newFile);
+        addTool(tools, "TAB", this::insertTab);
         addTool(tools, "OPEN", this::openSourcePicker);
         addTool(tools, "SAVE", this::saveCurrent);
         addTool(tools, "BUILD", this::buildProject);
@@ -370,6 +474,15 @@ public class MainActivity extends Activity {
         editorHeader.addView(text("C  |  GBDK", 11, cyan, true));
         root.addView(editorHeader, new LinearLayout.LayoutParams(-1, dp(30)));
 
+        HorizontalScrollView fileTabsScroll = new HorizontalScrollView(this);
+        fileTabsScroll.setHorizontalScrollBarEnabled(false);
+        fileTabsScroll.setBackgroundColor(toolBarColor);
+        fileTabs = new LinearLayout(this);
+        fileTabs.setGravity(Gravity.CENTER_VERTICAL);
+        fileTabs.setPadding(dp(4), dp(2), dp(4), dp(2));
+        fileTabsScroll.addView(fileTabs);
+        root.addView(fileTabsScroll, new LinearLayout.LayoutParams(-1, dp(34)));
+
         editor = new CodeEditorView(this, navy, white, cyan, gutterColor, hintColor);
         editor.setLineNumbersVisible(lineNumbers);
         editor.setFontSize(fontSize);
@@ -377,22 +490,48 @@ public class MainActivity extends Activity {
         editor.input.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
-                lastChangeStart = start;
-                lastChangeBefore = before;
-                lastChangeCount = count;
-                if (!highlighting && !autoIndenting) {
-                    applySyntaxHighlighting();
+                if (!programmaticEdit) {
+                    lastChangeStart = start;
+                    lastChangeBefore = before;
+                    lastChangeCount = count;
+                }
+                if (!highlighting && !autoIndenting && !programmaticEdit) {
                     updateStatus();
-                    updateAutoComplete();
+                    scheduleEditorAssist();
                 }
             }
             @Override public void afterTextChanged(android.text.Editable s) {
-                if (autoIndenting || lastChangeBefore != 0 || lastChangeCount != 1
-                        || lastChangeStart <= 0 || lastChangeStart >= s.length()
-                        || s.charAt(lastChangeStart) != '\n') {
+                if (programmaticEdit || autoIndenting || editor == null || lastChangeBefore != 0
+                        || lastChangeCount != 1 || lastChangeStart < 0 || lastChangeStart >= s.length()) return;
+                char typed = s.charAt(lastChangeStart);
+                int cursor = editor.input.getSelectionStart();
+
+                if ((typed == '}' || typed == ')' || typed == ']' || typed == '"' || typed == '\'')
+                        && cursor == lastChangeStart + 1 && cursor < s.length() && s.charAt(cursor) == typed) {
+                    programmaticEdit = true;
+                    try {
+                        s.delete(lastChangeStart, lastChangeStart + 1);
+                        editor.input.setSelection(lastChangeStart + 1);
+                    } finally { programmaticEdit = false; }
+                    scheduleEditorAssist();
                     return;
                 }
 
+                char closing = typed == '{' ? '}' : typed == '(' ? ')'
+                        : typed == '[' ? ']' : typed == '"' ? '"'
+                        : typed == '\'' ? '\'' : 0;
+                if (closing != 0 && cursor == lastChangeStart + 1
+                        && (cursor >= s.length() || s.charAt(cursor) != closing)) {
+                    programmaticEdit = true;
+                    try {
+                        s.insert(cursor, String.valueOf(closing));
+                        editor.input.setSelection(cursor);
+                    } finally { programmaticEdit = false; }
+                    scheduleEditorAssist();
+                    return;
+                }
+
+                if (typed != '\n') return;
                 int previousLineStart = s.toString().lastIndexOf('\n', lastChangeStart - 1) + 1;
                 int indentEnd = previousLineStart;
                 while (indentEnd < lastChangeStart) {
@@ -400,25 +539,31 @@ public class MainActivity extends Activity {
                     if (ch != ' ' && ch != '\t') break;
                     indentEnd++;
                 }
-
-                if (indentEnd > previousLineStart) {
-                    String indentation = s.subSequence(previousLineStart, indentEnd).toString();
-                    autoIndenting = true;
-                    try {
-                        s.insert(lastChangeStart + 1, indentation);
-                        editor.input.setSelection(lastChangeStart + 1 + indentation.length());
-                    } finally {
-                        autoIndenting = false;
-                    }
-                    updateStatus();
-                    updateAutoComplete();
+                String indentation = s.subSequence(previousLineStart, indentEnd).toString();
+                int insertionPoint = lastChangeStart + 1;
+                boolean expandBlock = lastChangeStart > previousLineStart
+                        && s.subSequence(previousLineStart, lastChangeStart).toString().trim().endsWith("{")
+                        && insertionPoint < s.length() && s.charAt(insertionPoint) == '}';
+                String inserted = expandBlock ? indentation + "    " + "\n" + indentation : indentation;
+                if (inserted.isEmpty()) return;
+                autoIndenting = true;
+                programmaticEdit = true;
+                try {
+                    s.insert(insertionPoint, inserted);
+                    int caret = insertionPoint + (expandBlock ? indentation.length() + 4 : indentation.length());
+                    editor.input.setSelection(Math.min(caret, s.length()));
+                } finally {
+                    programmaticEdit = false;
+                    autoIndenting = false;
                 }
+                updateStatus();
+                scheduleEditorAssist();
             }
         });
         editor.setOnCursorChangedListener(() -> {
-            if (!highlighting && !applyingCompletion) {
+            if (!highlighting && !applyingCompletion && !programmaticEdit) {
                 updateStatus();
-                updateAutoComplete();
+                scheduleEditorAssist();
             }
         });
         editor.input.setOnKeyListener((view, keyCode, event) -> {
@@ -449,117 +594,16 @@ public class MainActivity extends Activity {
         });
         editor.input.setOnClickListener(v -> {
             updateStatus();
-            updateAutoComplete();
+            scheduleEditorAssist();
         });
         root.addView(editor, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        LinearLayout outputPanel = new LinearLayout(this);
-        outputPanel.setOrientation(LinearLayout.VERTICAL);
-        outputPanel.setBackgroundColor(outputBackgroundColor);
-
-        // Drag handle: drag up to enlarge Terminal, down to shrink it.
-        LinearLayout terminalHandle = new LinearLayout(this);
-        terminalHandle.setGravity(Gravity.CENTER);
-        terminalHandle.setBackgroundColor(outputBackgroundColor);
-        View terminalGrip = new View(this);
-        GradientDrawable gripShape = new GradientDrawable();
-        gripShape.setColor(buttonBorderColor);
-        gripShape.setCornerRadius(dp(4));
-        terminalGrip.setBackground(gripShape);
-        terminalHandle.addView(terminalGrip,
-                new LinearLayout.LayoutParams(dp(54), dp(4)));
-        outputPanel.addView(terminalHandle,
-                new LinearLayout.LayoutParams(-1, dp(22)));
-
-        LinearLayout outputHeader = new LinearLayout(this);
-        outputHeader.setGravity(Gravity.CENTER_VERTICAL);
-        outputHeader.setBackgroundColor(deepBlue);
-        TextView outputLabel = text(" TERMINAL / BUILD OUTPUT ", 11, cyan, true);
-        outputLabel.setPadding(dp(9), dp(7), dp(9), dp(7));
-        outputHeader.addView(outputLabel);
-        View outputSpace = new View(this);
-        outputHeader.addView(outputSpace, new LinearLayout.LayoutParams(0, 1, 1));
-        TextView clear = text("CLEAR", 10, yellow, true);
-        clear.setPadding(dp(12), dp(7), dp(12), dp(7));
-        outputHeader.addView(clear);
-        clear.setOnClickListener(v -> outputText.setText(""));
-        outputPanel.addView(outputHeader);
-
-        outputText = text("", 11, outputTextColor, false);
-        outputText.setTypeface(Typeface.MONOSPACE);
-        outputText.setGravity(Gravity.TOP | Gravity.START);
-        outputText.setPadding(dp(9), dp(6), dp(9), dp(6));
-        ScrollView terminalScroll = new ScrollView(this);
-        terminalScroll.addView(outputText);
-        int savedTerminalHeight = prefs.getInt("terminal_height_dp", 85);
-        outputPanel.addView(terminalScroll,
-                new LinearLayout.LayoutParams(-1, dp(savedTerminalHeight)));
-
-        final float density = getResources().getDisplayMetrics().density;
-        final float[] dragStartY = new float[1];
-        final int[] dragStartHeight = new int[1];
-        final int[] dragCurrentHeight = new int[]{dp(savedTerminalHeight)};
-        terminalHandle.setOnTouchListener((view, event) -> {
-            switch (event.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    dragStartY[0] = event.getRawY();
-                    dragStartHeight[0] = terminalScroll.getLayoutParams().height;
-                    dragCurrentHeight[0] = dragStartHeight[0];
-                    view.getParent().requestDisallowInterceptTouchEvent(true);
-                    return true;
-                case MotionEvent.ACTION_MOVE: {
-                    int minimum = dp(55);
-                    int maximum = Math.max(minimum, (int) (getResources()
-                            .getDisplayMetrics().heightPixels * 0.55f));
-                    int wanted = dragStartHeight[0]
-                            + Math.round(dragStartY[0] - event.getRawY());
-                    int height = Math.max(minimum, Math.min(maximum, wanted));
-                    LinearLayout.LayoutParams params =
-                            (LinearLayout.LayoutParams) terminalScroll.getLayoutParams();
-                    if (params.height != height) {
-                        params.height = height;
-                        terminalScroll.setLayoutParams(params);
-                    }
-                    dragCurrentHeight[0] = height;
-                    return true;
-                }
-                case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
-                    prefs.edit().putInt("terminal_height_dp",
-                            Math.max(55, Math.round(dragCurrentHeight[0] / density))).apply();
-                    view.getParent().requestDisallowInterceptTouchEvent(false);
-                    return true;
-            }
-            return true;
-        });
-
-        root.addView(outputPanel);
 
         statusLine = text("Ln 1  Col 1  INS  UTF-8", 10, statusTextColor, true);
         statusLine.setPadding(dp(9), dp(6), dp(9), dp(6));
         statusLine.setBackgroundColor(statusBackgroundColor);
         root.addView(statusLine);
 
-        LinearLayout editorActions = new LinearLayout(this);
-        editorActions.setGravity(Gravity.CENTER_VERTICAL);
-        editorActions.setPadding(dp(8), dp(4), dp(8), dp(4));
-        editorActions.setBackgroundColor(deepBlue);
-
-        TextView tabButton = text("TAB", 11, yellow, true);
-        tabButton.setGravity(Gravity.CENTER);
-        GradientDrawable tabBackground = new GradientDrawable();
-        tabBackground.setColor(buttonColor);
-        tabBackground.setStroke(dp(1), buttonBorderColor);
-        tabBackground.setCornerRadius(dp(4));
-        tabButton.setBackground(tabBackground);
-        editorActions.addView(tabButton, new LinearLayout.LayoutParams(dp(64), dp(32)));
-        tabButton.setOnClickListener(v -> insertTab());
-
-        TextView tabHint = text("Insert indentation · 4 spaces", 10, hintColor, false);
-        LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(-2, -2);
-        hintParams.leftMargin = dp(10);
-        editorActions.addView(tabHint, hintParams);
-        root.addView(editorActions, new LinearLayout.LayoutParams(-1, dp(42)));
 
         appContainer = new FrameLayout(this);
         appContainer.addView(root, new FrameLayout.LayoutParams(-1, -1));
@@ -721,7 +765,7 @@ public class MainActivity extends Activity {
         String[] items;
         switch (name) {
             case "File":
-                items = new String[]{"New", "Open...", "Save", "Save As...", "New Project...", "Examples"};
+                items = new String[]{"New C file...", "New header...", "Project files...", "Open...", "Save", "Save As...", "New Project...", "Examples"};
                 break;
             case "Edit":
                 items = new String[]{"Find...", "Go to line...", "Select All", "Autocomplete"};
@@ -730,7 +774,7 @@ public class MainActivity extends Activity {
                 items = new String[]{"Find...", "Go to line..."};
                 break;
             case "Run":
-                items = new String[]{"Build", "Run ROM / Inspect...", "Import ROM..."};
+                items = new String[]{"Build", "Build log...", "Run ROM / Inspect...", "Import ROM..."};
                 break;
             case "Options":
                 items = new String[]{"Font size", "Toggle line numbers", "Toggle word wrap", "Themes..."};
@@ -750,6 +794,9 @@ public class MainActivity extends Activity {
     private void handleMenuAction(String action) {
         switch (action) {
             case "New": newFile(); break;
+            case "New C file...": promptNewSourceFile(false); break;
+            case "New header...": promptNewSourceFile(true); break;
+            case "Project files...": showProjectFiles(); break;
             case "Open...": openSourcePicker(); break;
             case "Save": saveCurrent(); break;
             case "Save As...": saveAsPicker(); break;
@@ -760,6 +807,7 @@ public class MainActivity extends Activity {
             case "Select All": editor.input.selectAll(); break;
             case "Autocomplete": showAutocomplete(); break;
             case "Build": buildProject(); break;
+            case "Build log...": showBuildLogDialog("Build details"); break;
             case "Run ROM / Inspect...":
             case "Import ROM...": openRomPicker(); break;
             case "Font size": showFontDialog(); break;
@@ -811,14 +859,91 @@ public class MainActivity extends Activity {
         recreate();
     }
 
-    private void newFile() {
-        currentUri = null;
-        currentName = "untitled.c";
-        currentFile = new File(getFilesDir(), "projects/HelloGameBoy/untitled.c");
-        editor.input.setText("");
-        updateFileTitle();
-        printOutput("New C source file created.\n");
-        editor.input.requestFocus();
+    private void newFile() { promptNewSourceFile(false); }
+
+    private void promptNewSourceFile(boolean header) {
+        EditText name = new EditText(this);
+        name.setSingleLine(true);
+        name.setHint(header ? "player.h" : "player.c");
+        name.setText(header ? "player.h" : "player.c");
+        new AlertDialog.Builder(this).setTitle(header ? "New C header" : "New C source file")
+                .setView(name).setNegativeButton("CANCEL", null)
+                .setPositiveButton("CREATE", (d, w) -> createSourceFile(name.getText().toString(), header)).show();
+    }
+
+    private void createSourceFile(String rawName, boolean header) {
+        String name = rawName == null ? "" : rawName.trim().replaceAll("[^A-Za-z0-9_.-]", "_");
+        if (name.isEmpty()) name = header ? "module.h" : "module.c";
+        if (!name.contains(".")) name += header ? ".h" : ".c";
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
+        if (!(lower.endsWith(".c") || lower.endsWith(".h"))) {
+            Toast.makeText(this, "Use a .c or .h filename", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (projectDirectory == null) initializeWorkspace();
+        File file = new File(projectDirectory, name);
+        if (file.exists()) {
+            Toast.makeText(this, "A file with this name already exists", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String content;
+        if (lower.endsWith(".h")) {
+            String guard = name.toUpperCase(java.util.Locale.ROOT).replaceAll("[^A-Z0-9]", "_") + "_";
+            content = "#ifndef " + guard + "\n#define " + guard + "\n\n#endif\n";
+        } else {
+            String symbol = name.substring(0, name.length() - 2).replaceAll("[^A-Za-z0-9_]", "_");
+            if (symbol.isEmpty()) symbol = "module";
+            content = "void " + symbol + "_update(void)\n{\n}\n";
+        }
+        try {
+            writeText(file, content);
+            switchProjectFile(file);
+            Toast.makeText(this, "Created " + name, Toast.LENGTH_SHORT).show();
+        } catch (Exception error) {
+            Toast.makeText(this, "Could not create file: " + error.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private File[] getProjectFiles() {
+        if (projectDirectory == null || !projectDirectory.isDirectory()) return new File[0];
+        File[] files = projectDirectory.listFiles(file -> file.isFile()
+                && (file.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".c")
+                || file.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".h")));
+        if (files == null) return new File[0];
+        java.util.Arrays.sort(files, (left, right) -> left.getName().compareToIgnoreCase(right.getName()));
+        return files;
+    }
+
+    private void showProjectFiles() {
+        saveCurrent();
+        File[] files = getProjectFiles();
+        String[] labels = new String[files.length];
+        for (int i = 0; i < files.length; i++)
+            labels[i] = (currentFile != null && files[i].equals(currentFile) ? "●  " : "    ") + files[i].getName();
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Project files · " + (projectDirectory == null ? "Project" : projectDirectory.getName()))
+                .setItems(labels, (d, which) -> switchProjectFile(files[which]))
+                .setNegativeButton("CLOSE", null)
+                .setNeutralButton("NEW C", (d, w) -> promptNewSourceFile(false))
+                .setPositiveButton("NEW H", (d, w) -> promptNewSourceFile(true)).create();
+        dialog.show();
+    }
+
+    private void switchProjectFile(File file) {
+        if (file == null || !file.isFile()) return;
+        if (currentUri == null && currentFile != null && currentFile.equals(file)) return;
+        if (currentUri != null || currentFile != null) saveCurrent();
+        try {
+            currentUri = null;
+            currentFile = file;
+            currentName = file.getName();
+            setEditorText(readLocalText(file));
+            updateFileTitle();
+            editor.input.requestFocus();
+            printOutput("Opened project file: " + currentName + "\n");
+        } catch (Exception error) {
+            Toast.makeText(this, "Could not open file: " + error.getMessage(), Toast.LENGTH_LONG).show();
+        }
     }
 
     private void openSourcePicker() {
@@ -843,11 +968,18 @@ public class MainActivity extends Activity {
             if (currentUri != null) {
                 writeToUri(currentUri, source);
             } else {
-                if (currentFile == null) currentFile = new File(getFilesDir(), "projects/HelloGameBoy/main.c");
+                if (currentFile == null) currentFile = new File(projectDirectory, "main.c");
                 File parent = currentFile.getParentFile();
-                if (parent != null && !parent.exists()) parent.mkdirs();
+                if (parent != null && !parent.exists() && !parent.mkdirs())
+                    throw new IllegalStateException("Could not create project folder");
                 try (FileOutputStream stream = new FileOutputStream(currentFile)) {
                     stream.write(source.getBytes(StandardCharsets.UTF_8));
+                    stream.flush();
+                }
+                if (projectDirectory != null && currentFile.getParentFile() != null
+                        && currentFile.getParentFile().equals(projectDirectory)) {
+                    prefs.edit().putString("project_dir", projectDirectory.getAbsolutePath())
+                            .putString("active_file", currentFile.getAbsolutePath()).apply();
                 }
             }
             printOutput("Saved: " + currentName + "\n");
@@ -877,7 +1009,7 @@ public class MainActivity extends Activity {
                 currentUri = uri;
                 currentFile = null;
                 currentName = queryDisplayName(uri);
-                editor.input.setText(new String(bytes, StandardCharsets.UTF_8));
+                setEditorText(new String(bytes, StandardCharsets.UTF_8));
                 updateFileTitle();
                 printOutput("Opened: " + currentName + "\n");
             } catch (Exception e) {
@@ -949,26 +1081,31 @@ public class MainActivity extends Activity {
     }
 
     private void createProject(String rawName) {
+        saveCurrent();
         String name = rawName.trim().replaceAll("[^A-Za-z0-9_-]", "");
         if (name.isEmpty()) name = "HelloGameBoy";
         File folder = new File(getFilesDir(), "projects/" + name);
         if (!folder.exists() && !folder.mkdirs()) {
-            printOutput("Could not create project folder.\n");
+            Toast.makeText(this, "Could not create project folder", Toast.LENGTH_LONG).show();
             return;
         }
+        projectDirectory = folder;
         currentFile = new File(folder, "main.c");
         currentUri = null;
         currentName = "main.c";
-        editor.input.setText(defaultSource());
         try {
+            writeText(currentFile, defaultSource());
             writeText(new File(folder, "Makefile"), makefileSource());
             writeText(new File(folder, "README.txt"),
-                    "KIX Game Boy Studio project\nTarget: Game Boy DMG\nSDK: GBDK-2020\nBuild: lcc -o main.gb main.c\n");
-        } catch (Exception e) {
-            printOutput("Project files warning: " + e.getMessage() + "\n");
+                    "KIX Game Boy Studio project\nTarget: original Game Boy DMG\nCompiler: bundled legacy GBDK GBZ80 toolchain\nBuild in KIX Game Boy Studio.\n");
+            prefs.edit().putString("project_dir", folder.getAbsolutePath())
+                    .putString("active_file", currentFile.getAbsolutePath()).apply();
+            setEditorText(readLocalText(currentFile));
+        } catch (Exception error) {
+            Toast.makeText(this, "Project setup failed: " + error.getMessage(), Toast.LENGTH_LONG).show();
         }
         updateFileTitle();
-        saveCurrent();
+        renderFileTabs();
         printOutput("Project created: " + folder.getName() + "\n");
     }
 
@@ -992,14 +1129,11 @@ public class MainActivity extends Activity {
                     .setItems(labels.toArray(new String[0]), (dialog, which) -> {
                         String fileName = sourceFiles.get(which);
                         try {
-                            editor.input.setText(readAssetText("examples/" + fileName));
-                            currentName = fileName;
-                            currentUri = null;
-                            currentFile = new File(getFilesDir(), "projects/Examples/" + fileName);
-                            updateFileTitle();
-                            editor.input.requestFocus();
-                            updateStatus();
-                            printOutput("Loaded example: " + fileName + "\n");
+                            if (projectDirectory == null) initializeWorkspace();
+                            File exampleFile = new File(projectDirectory, fileName);
+                            writeText(exampleFile, readAssetText("examples/" + fileName));
+                            switchProjectFile(exampleFile);
+                            printOutput("Copied example into project: " + fileName + "\n");
                         } catch (Exception error) {
                             Toast.makeText(this, "Could not load example: " + error.getMessage(), Toast.LENGTH_LONG).show();
                         }
@@ -1095,7 +1229,7 @@ public class MainActivity extends Activity {
             dismissCompletions();
             return;
         }
-        ArrayList<CompletionEntry> matches = collectCompletions(source, prefix);
+        ArrayList<CompletionEntry> matches = collectCompletions(collectProjectCompletionSource(source), prefix);
         if (matches.isEmpty()) {
             dismissCompletions();
             return;
@@ -1103,6 +1237,17 @@ public class MainActivity extends Activity {
         currentSuggestions = matches;
         completionSelection = 0;
         renderCompletions();
+    }
+
+    private String collectProjectCompletionSource(String activeSource) {
+        if (currentUri != null || projectDirectory == null) return activeSource;
+        StringBuilder all = new StringBuilder();
+        for (File file : getProjectFiles()) {
+            if (currentFile != null && file.equals(currentFile)) continue;
+            try { all.append(readLocalText(file)).append('\n'); } catch (Exception ignored) { }
+        }
+        all.append(activeSource);
+        return all.toString();
     }
 
     private boolean isInsideCommentOrString(String source, int cursor) {
@@ -1157,10 +1302,23 @@ public class MainActivity extends Activity {
                 addCompletion(result, name, "Function", "Function declared in this project", prefix);
         }
 
-        Pattern variables = Pattern.compile("(?m)^\\s*" + modifiers + type
-                + "\\s*\\**\\s*([A-Za-z_]\\w*)\\s*(?:\\[[^\\]]*\\])?\\s*(?==|;|,)");
+        Pattern variables = Pattern.compile("\\b" + modifiers + type
+                + "\\s*\\**\\s*([A-Za-z_]\\w*)\\s*(?:\\[[^\\]]*\\])?\\s*(?==|;|,|\\))");
         java.util.regex.Matcher variableMatcher = variables.matcher(source);
-        while (variableMatcher.find()) addCompletion(result, variableMatcher.group(1), "Variable", "Variable declared in this project", prefix);
+        while (variableMatcher.find())
+            addCompletion(result, variableMatcher.group(1), "Variable", "Variable declared in this project", prefix);
+        Pattern typedefs = Pattern.compile("\\btypedef\\s+(?:struct\\s+)?[A-Za-z_]\\w*(?:\\s*\\*)?\\s+([A-Za-z_]\\w*)\\s*;");
+        java.util.regex.Matcher typedefMatcher = typedefs.matcher(source);
+        while (typedefMatcher.find())
+            addCompletion(result, typedefMatcher.group(1), "Type", "Type alias declared in this project", prefix);
+        Pattern structs = Pattern.compile("\\bstruct\\s+([A-Za-z_]\\w*)\\s*\\{([^}]*)\\}");
+        java.util.regex.Matcher structMatcher = structs.matcher(source);
+        while (structMatcher.find()) {
+            Pattern fields = Pattern.compile("(?:UINT8|INT8|UINT16|INT16|BYTE|UBYTE|WORD|BOOLEAN|char|int|short|long|float|double|struct\\s+[A-Za-z_]\\w*)\\s*\\**\\s*([A-Za-z_]\\w*)");
+            java.util.regex.Matcher fieldMatcher = fields.matcher(structMatcher.group(2));
+            while (fieldMatcher.find())
+                addCompletion(result, fieldMatcher.group(1), "Field", "Field in struct " + structMatcher.group(1), prefix);
+        }
     }
 
     private void addCompletion(ArrayList<CompletionEntry> result, String name, String kind,
@@ -1328,6 +1486,29 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void showBuildLogDialog(String title) {
+        String details = buildMessages.length() == 0 ? "No build messages are available." : buildMessages.toString();
+        TextView content = text(details, 12, white, false);
+        content.setTypeface(Typeface.MONOSPACE);
+        content.setTextIsSelectable(true);
+        content.setPadding(dp(12), dp(12), dp(12), dp(12));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(title).setView(scroll)
+                .setPositiveButton("CLOSE", null)
+                .setNeutralButton("COPY", (d, which) -> {
+                    android.content.ClipboardManager clipboard =
+                            (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (clipboard != null) {
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("KIX build log", details));
+                        Toast.makeText(this, "Build log copied", Toast.LENGTH_SHORT).show();
+                    }
+                }).create();
+        dialog.show();
+        if (dialog.getWindow() != null) dialog.getWindow().setLayout(WindowManager.LayoutParams.MATCH_PARENT,
+                (int) (getResources().getDisplayMetrics().heightPixels * 0.72f));
+    }
+
     private void showApiHelp() {
         new AlertDialog.Builder(this)
                 .setTitle("GBDK quick reference")
@@ -1343,7 +1524,7 @@ public class MainActivity extends Activity {
 
     private void showAbout() {
         new AlertDialog.Builder(this).setTitle("KIX Game Boy Studio")
-                .setMessage("Version 1.5.0\nMade by khalilxmodz™\n\nPortrait Android C IDE with a Turbo C-style editor.\n\nFeatures: contextual IntelliSense, keyboard input stability, a resizable Terminal, a built-in Game Boy development guide, a multi-file C example library and six selectable themes.\n\nCompiler: GBDK Emscripten 1.0.2 (legacy GBZ80 target), running as WebAssembly in Android WebView. This is not current GBDK-2020 4.x.\n\nEmulator: Peanut-GB, original DMG mode. Audio and Game Boy Color are not included in this build.")
+                .setMessage("Version 1.5.0\nMade by khalilxmodz™\n\nPortrait Android C IDE with a Turbo C-style editor.\n\nFeatures: contextual IntelliSense, keyboard input stability, project-wide source file tabs, a built-in Game Boy development guide, a multi-file C example library and six selectable themes.\n\nCompiler: GBDK Emscripten 1.0.2 (legacy GBZ80 target), running as WebAssembly in Android WebView. This is not current GBDK-2020 4.x.\n\nEmulator: Peanut-GB, original DMG mode. Audio and Game Boy Color are not included in this build.")
                 .setPositiveButton("OK", null).show();
     }
 
@@ -1370,7 +1551,8 @@ public class MainActivity extends Activity {
             public void onFailure(String message) {
                 buildInProgress = false;
                 printOutput("[BUILD ERROR] " + message + "\n");
-                Toast.makeText(MainActivity.this, "Build failed: " + message, Toast.LENGTH_LONG).show();
+                Toast.makeText(MainActivity.this, "Build failed", Toast.LENGTH_LONG).show();
+                showBuildLogDialog("Build failed");
             }
         });
         printOutput("[COMPILER] Loading GBDK WebAssembly modules...\n");
@@ -1387,9 +1569,45 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Compiler is still loading", Toast.LENGTH_SHORT).show();
             return;
         }
+        Map<String, String> projectSources;
+        try { projectSources = collectProjectBuildFiles(); }
+        catch (Exception error) {
+            Toast.makeText(this, "Could not read project files: " + error.getMessage(), Toast.LENGTH_LONG).show();
+            return;
+        }
+        boolean hasCSource = false;
+        for (String filename : projectSources.keySet())
+            if (filename.toLowerCase(java.util.Locale.ROOT).endsWith(".c")) hasCSource = true;
+        if (!hasCSource) {
+            Toast.makeText(this, "Add at least one .c source file before building", Toast.LENGTH_LONG).show();
+            return;
+        }
         buildInProgress = true;
-        printOutput("\n[BUILD] Compiling " + currentName + " for Nintendo Game Boy...\n");
-        compiler.compile(editor.input.getText().toString());
+        buildMessages.setLength(0);
+        printOutput("\n[BUILD] Compiling " + projectSources.size() + " project files for Nintendo Game Boy...\n");
+        compiler.compile(projectSources);
+    }
+
+    private Map<String, String> collectProjectBuildFiles() throws Exception {
+        Map<String, String> files = new LinkedHashMap<>();
+        if (currentUri != null || projectDirectory == null) {
+            files.put(safeProjectFilename(currentName), editor.input.getText().toString());
+            return files;
+        }
+        for (File file : getProjectFiles())
+            files.put(file.getName(), file.equals(currentFile) ? editor.input.getText().toString() : readLocalText(file));
+        if (currentFile != null && !files.containsKey(currentFile.getName())
+                && (currentFile.getName().endsWith(".c") || currentFile.getName().endsWith(".h")))
+            files.put(currentFile.getName(), editor.input.getText().toString());
+        return files;
+    }
+
+    private String safeProjectFilename(String value) {
+        String name = value == null ? "main.c" : new File(value).getName();
+        name = name.replaceAll("[^A-Za-z0-9_.-]", "_");
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
+        if (!lower.endsWith(".c") && !lower.endsWith(".h")) name = "main.c";
+        return name;
     }
 
     private void handleBuildSuccess(byte[] rom, String compilerVersion) {
@@ -1587,10 +1805,29 @@ public class MainActivity extends Activity {
 
     private void updateFileTitle() {
         if (fileTitle != null) fileTitle.setText(currentName);
+        renderFileTabs();
+    }
+
+    private void renderFileTabs() {
+        if (fileTabs == null) return;
+        fileTabs.removeAllViews();
+        for (File file : getProjectFiles()) {
+            boolean active = currentUri == null && currentFile != null && currentFile.equals(file);
+            TextView tab = text((active ? "● " : "") + file.getName(), 10, active ? yellow : white, active);
+            tab.setGravity(Gravity.CENTER);
+            tab.setPadding(dp(12), dp(5), dp(12), dp(5));
+            tab.setBackgroundColor(active ? buttonColor : toolBarColor);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(28));
+            params.setMargins(dp(2), 0, dp(2), 0);
+            fileTabs.addView(tab, params);
+            tab.setOnClickListener(v -> switchProjectFile(file));
+        }
     }
 
     private void printOutput(String message) {
-        if (outputText != null) outputText.append(message);
+        if (message == null) return;
+        buildMessages.append(message);
+        if (buildMessages.length() > 24000) buildMessages.delete(0, buildMessages.length() - 18000);
     }
 
     private void writeText(File file, String value) throws Exception {
@@ -1622,6 +1859,8 @@ public class MainActivity extends Activity {
         prefs.edit()
                 .putString("draft", editor.input.getText().toString())
                 .putString("file_name", currentName)
+                .putString("project_dir", projectDirectory == null ? "" : projectDirectory.getAbsolutePath())
+                .putString("active_file", currentFile == null ? "" : currentFile.getAbsolutePath())
                 .apply();
     }
 

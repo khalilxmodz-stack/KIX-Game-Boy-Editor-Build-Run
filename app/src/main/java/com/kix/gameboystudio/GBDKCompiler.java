@@ -104,12 +104,23 @@ public final class GBDKCompiler {
     }
 
     public void compile(String source) {
+        Map<String, String> files = new HashMap<>();
+        files.put("main.c", source == null ? "" : source);
+        compile(files);
+    }
+
+    public void compile(Map<String, String> files) {
         if (!isReady()) {
             listener.onFailure("GBDK compiler modules are still loading.");
             return;
         }
-        String quoted = JSONObject.quote(source == null ? "" : source);
-        webView.evaluateJavascript("window.compileSource(" + quoted + ");", null);
+        try {
+            JSONObject payload = new JSONObject(files);
+            String quoted = JSONObject.quote(payload.toString());
+            webView.evaluateJavascript("window.compileProject(JSON.parse(" + quoted + "));", null);
+        } catch (Exception error) {
+            listener.onFailure("Could not prepare project files: " + error.getMessage());
+        }
     }
 
     private void notifyReady(String version) {

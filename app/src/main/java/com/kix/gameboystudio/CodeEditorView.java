@@ -9,6 +9,8 @@ import android.text.style.BackgroundColorSpan;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.StyleSpan;
 import android.view.Gravity;
+import android.view.View;
+import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -65,11 +67,12 @@ public class CodeEditorView extends LinearLayout {
         input.setPadding(dp(context, 10), dp(context, 12), dp(context, 12), dp(context, 20));
         input.setInputType(InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_FLAG_MULTI_LINE
-                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-                | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setTextDirection(View.TEXT_DIRECTION_LTR);
+        input.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        input.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_NONE);
         input.setSingleLine(false);
         input.setHorizontallyScrolling(true);
-        input.setTextIsSelectable(true);
         input.setOverScrollMode(OVER_SCROLL_IF_CONTENT_SCROLLS);
         addView(input, new LayoutParams(0, LayoutParams.MATCH_PARENT, 1));
 

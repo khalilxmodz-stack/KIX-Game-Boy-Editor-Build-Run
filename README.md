@@ -11,7 +11,7 @@
 [![Android](https://img.shields.io/badge/Platform-Android-3DDC84?logo=android&logoColor=white)](https://www.android.com/)
 [![Language](https://img.shields.io/badge/Editor-C-00599C?logo=c)](https://en.cppreference.com/w/c)
 [![Build](https://img.shields.io/badge/Build-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white)](https://github.com/khalilxmodz-stack/KIX-Game-Boy-Editor-Build-Run/actions)
-[![Version](https://img.shields.io/badge/Version-1.5.0-blue)](https://github.com/khalilxmodz-stack/KIX-Game-Boy-Editor-Build-Run)
+[![Version](https://img.shields.io/badge/Version-1.6.0-blue)](https://github.com/khalilxmodz-stack/KIX-Game-Boy-Editor-Build-Run)
 
 **Write C code · Build a Game Boy ROM · Test it in the built-in emulator**
 
@@ -48,17 +48,20 @@ The project is designed to make classic handheld development approachable direct
 ### Mobile code editor
 - Portrait Android interface with a classic Turbo C-inspired workspace.
 - C syntax highlighting and a line-number gutter with active-line indication.
-- Context-aware IntelliSense for C and supported GBDK symbols, plus functions and variables found in the current source.
+- Multi-file project workspace with `.c` and `.h` tabs.
+- Compile every C source file and link one ROM with project headers.
+- Expanded project-wide IntelliSense for C and supported GBDK symbols, plus declarations discovered across project files.
 - Completion suggestions that do not take focus away from the editor or close the keyboard while typing.
-- A dedicated **TAB** control that inserts four spaces.
-- Automatic indentation: pressing Enter copies the previous line's leading spaces or tabs.
+- A top-toolbar **TAB** control that inserts four spaces.
+- Automatic indentation, paired brackets and quotes, and delayed syntax highlighting to avoid interrupting keyboard composition.
 - Find, Go to Line, font-size and word-wrap controls.
 - Open and save source files using Android's Storage Access Framework.
 - Local draft recovery.
-- A resizable Terminal panel; its selected height is remembered on the device.
+- No permanent Terminal panel; build details are shown in a copyable dialog when requested or when a build fails.
 
 ### Project tools
-- Create a local starter project containing `main.c`, a Makefile and a README.
+- Create local projects with `main.c`, a Makefile and a README.
+- Add multiple `.c` sources and `.h` headers, switch between files using tabs, and build all C translation units into one ROM.
 - Load one of the bundled C examples into the editor.
 - Access the built-in Game Boy development guide.
 - Build a ROM, launch it in the emulator, or export the generated `.gb` file.
@@ -91,14 +94,14 @@ The editor is designed for phone-sized screens while retaining familiar IDE feat
 | **Go to Line** | Moves the cursor to a selected line |
 | **Font size** | Changes the editor text size |
 | **Word wrap** | Toggles line wrapping |
-| **Terminal grip** | Drag to resize the Terminal panel |
+| **FILES** | Opens the current project's `.c` and `.h` files |
 | **Open / Save** | Uses Android's system file picker |
 
-The bottom function-key strip is not used; its main actions remain accessible from the app's menus and toolbar.
+The TAB control is in the top toolbar. The editor uses the available vertical space instead of reserving a permanent output panel.
 
 ## Compiler and ROM building
 
-KIX Game Boy Studio packages **GBDK Emscripten 1.0.2**. Its compiler components run as WebAssembly modules inside Android WebView. The build pipeline includes the preprocessor, SDCC compiler, GBZ80 assembler and linker.
+KIX Game Boy Studio packages **GBDK Emscripten 1.0.2**. Its compiler components run as WebAssembly modules inside Android WebView. The build pipeline includes the preprocessor, SDCC compiler, GBZ80 assembler and linker. Every `.c` file is compiled separately, then all objects are linked into a single ROM. Local `.h` files are found through the project include path.
 
 - Compilation is performed locally within the app after the compiler assets have been packaged.
 - The expected output is a Game Boy `.gb` ROM.
@@ -145,7 +148,7 @@ The app includes learning resources for getting started with Game Boy programmin
 - **C examples:** `app/src/main/assets/examples/` — independent starter programs covering topics such as input, tiles, sprites, movement, scrolling, timing, arrays, functions, structures and simple game states.
 - **Examples menu:** use **File → Examples** to load a bundled example into the editor.
 
-The guide and examples are introductory material. Always check whether a sample uses APIs supported by the legacy compiler included in this release.
+The expanded guide covers multi-file projects, headers, functions, types, input, graphics, memory and debugging. Check API compatibility with the legacy compiler in this release.
 
 ## Android compatibility
 
@@ -155,7 +158,7 @@ The guide and examples are introductory material. Always check whether a sample 
 | Minimum Android version | Android 6.0 (API 23) |
 | Target SDK | Android 15 / API 35 |
 | Application ID | `com.kix.gameboystudio` |
-| Current version | `1.5.0` (versionCode 7) |
+| Current version | `1.6.0` (versionCode 8) |
 | Java | 17 |
 | Android Gradle build | Gradle 8.9 in CI |
 | Android NDK | 27.2.12479018 |

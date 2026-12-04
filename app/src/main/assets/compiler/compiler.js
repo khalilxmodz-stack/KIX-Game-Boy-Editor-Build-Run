@@ -232,106 +232,98 @@ function toBase64(bytes) {
     return btoa(result);
 }
 
-window.compileSource = async function (source) {
+window.compileSource = function (source) {
+    return window.compileProject({ "main.c": String(source == null ? "" : source) });
+};
+
+window.compileProject = async function (projectFiles) {
     if (busy) {
         fail("A build is already running.");
         return;
     }
-
     busy = true;
     var started = Date.now();
     var buildSucceeded = false;
     try {
+        var filenames = Object.keys(projectFiles || {}).sort();
+        var normalizedFiles = [];
+        filenames.forEach(function (name) {
+            var path = String(name).replace(/\\\\/g, "/").replace(/^\\/+/, "");
+            var parts = path.split("/");
+            if (!path || parts.some(function (part) { return !part || part === "." || part === ".."; })
+                    || !/^[A-Za-z0-9_.\\/-]+$/.test(path))
+                throw new Error("Invalid project filename: " + name);
+            if (!/\\.(c|h)$/i.test(path)) throw new Error("Only .c and .h project files are accepted: " + path);
+            normalizedFiles.push({ name: path, content: String(projectFiles[name] == null ? "" : projectFiles[name]) });
+        });
+        var sourceFiles = normalizedFiles.filter(function (file) { return /\\.c$/i.test(file.name); });
+        if (!sourceFiles.length) throw new Error("The project contains no .c source files.");
+
         log("GBDK Emscripten 1.0.2 / GBZ80 target");
-        log("[BUILD] Starting a clean compiler session...");
+        log("[BUILD] " + sourceFiles.length + " C source file(s), "
+            + (normalizedFiles.length - sourceFiles.length) + " header file(s).");
         await loadCompilerModules();
 
         var manifest = await loadResources();
-        var headerData = await Promise.all(manifest.headers.map(function (path) {
-            return loadAsset(path);
-        }));
-        var linkerData = await Promise.all(manifest.linkerFiles.map(function (path) {
-            return loadAsset(path);
-        }));
-
+        var headerData = await Promise.all(manifest.headers.map(function (path) { return loadAsset(path); }));
+        var linkerData = await Promise.all(manifest.linkerFiles.map(function (path) { return loadAsset(path); }));
         var preprocessor = modules.sdcpp;
         var compiler = modules.sdcc;
         var assembler = modules["as-gbz80"];
         var linker = modules["link-gbz80"];
-
-        if (!preprocessor || !compiler || !assembler || !linker) {
+        if (!preprocessor || !compiler || !assembler || !linker)
             throw new Error("A GBDK compiler module is missing from this clean session.");
-        }
 
         manifest.headers.forEach(function (path, index) {
             writeVirtualFile(preprocessor, "/gbdk/" + path, headerData[index]);
         });
-        writeVirtualFile(preprocessor, "/src/main.c", encoder.encode(String(source)));
+        normalizedFiles.forEach(function (file) {
+            writeVirtualFile(preprocessor, "/src/" + file.name, encoder.encode(file.content));
+        });
 
-        var preprocessorArgs = [
-            "-Wall",
-            "-lang-c++",
-            "-DSDCC=1",
-            "-DSDCC_PORT=gbz80",
-            "-DSDCC_PLAT=gb",
-            "-DSDCC_MODEL_SMALL",
-            "-DGB=1",
-            "-DGAMEBOY=1",
-            "-DINT_16_BITS",
-            "-D__LCC__",
-            "-I/gbdk/include",
-            "/src/main.c",
-            "/main.i"
-        ];
-        callTool(preprocessor, preprocessorArgs, "/main.i", "C preprocessor");
-
-        var preprocessed = readVirtualFile(preprocessor, "/main.i");
-        writeVirtualFile(compiler, "/main.i", preprocessed);
-        var compilerArgs = [
-            "-mgbz80",
-            "--noinvariant",
-            "--noinduction",
-            "--nostdinc",
-            "--nostdlib",
-            "--model-small",
-            "--c1mode",
-            "/main.i",
-            "/main.asm"
-        ];
-        callTool(compiler, compilerArgs, "/main.asm", "SDCC C compiler");
-
-        var assembly = readVirtualFile(compiler, "/main.asm");
-        writeVirtualFile(assembler, "/main.asm", assembly);
-        var assemblerArgs = ["-pog", "-l", "/main.o", "/main.asm"];
-        callTool(assembler, assemblerArgs, "/main.o", "GBZ80 assembler");
+        var objectPaths = [];
+        sourceFiles.forEach(function (file, index) {
+            var stem = "/build/unit_" + index;
+            var preprocessedPath = stem + ".i";
+            var assemblyPath = stem + ".asm";
+            var objectPath = stem + ".o";
+            var preprocessorArgs = [
+                "-Wall", "-lang-c++", "-DSDCC=1", "-DSDCC_PORT=gbz80",
+                "-DSDCC_PLAT=gb", "-DSDCC_MODEL_SMALL", "-DGB=1",
+                "-DGAMEBOY=1", "-DINT_16_BITS", "-D__LCC__",
+                "-I/gbdk/include", "-I/src", "/src/" + file.name, preprocessedPath
+            ];
+            callTool(preprocessor, preprocessorArgs, preprocessedPath, "C preprocessor · " + file.name);
+            writeVirtualFile(compiler, preprocessedPath, readVirtualFile(preprocessor, preprocessedPath));
+            var compilerArgs = [
+                "-mgbz80", "--noinvariant", "--noinduction", "--nostdinc",
+                "--nostdlib", "--model-small", "--c1mode", preprocessedPath, assemblyPath
+            ];
+            callTool(compiler, compilerArgs, assemblyPath, "SDCC compiler · " + file.name);
+            writeVirtualFile(assembler, assemblyPath, readVirtualFile(compiler, assemblyPath));
+            callTool(assembler, ["-pog", "-l", objectPath, assemblyPath],
+                objectPath, "GBZ80 assembler · " + file.name);
+            objectPaths.push(objectPath);
+        });
 
         manifest.linkerFiles.forEach(function (path, index) {
             writeVirtualFile(linker, "/gbdk/" + path, linkerData[index]);
         });
-        writeVirtualFile(linker, "/main.o", readVirtualFile(assembler, "/main.o"));
-
+        objectPaths.forEach(function (path) {
+            writeVirtualFile(linker, path, readVirtualFile(assembler, path));
+        });
         var linkerArgs = [
-            "-n",
-            "--",
-            "-z",
-            "-m",
-            "-j",
-            "-yt0",
-            "-yo2",
-            "-ya0",
-            "-k/gbdk/lib/small/asxxxx/gbz80/",
-            "-lgbz80.lib",
-            "-k/gbdk/lib/small/asxxxx/gb/",
-            "-lgb.lib",
-            "main.gb",
-            "/gbdk/lib/small/asxxxx/gb/crt0.o",
-            "/main.o"
-        ];
+            "-n", "--", "-z", "-m", "-j", "-yt0", "-yo2", "-ya0",
+            "-k/gbdk/lib/small/asxxxx/gbz80/", "-lgbz80.lib",
+            "-k/gbdk/lib/small/asxxxx/gb/", "-lgb.lib",
+            "main.gb", "/gbdk/lib/small/asxxxx/gb/crt0.o"
+        ].concat(objectPaths);
         callTool(linker, linkerArgs, "/main.gb", "GBDK ROM linker");
 
         var rom = readVirtualFile(linker, "/main.gb");
         if (!rom || rom.length < 0x150) throw new Error("The compiler produced an invalid or incomplete ROM.");
         log("[BUILD] ROM created: " + rom.length + " bytes");
+        log("[BUILD] Compiled " + sourceFiles.length + " C file(s) and linked " + objectPaths.length + " object file(s).");
         log("[BUILD] Completed in " + (Date.now() - started) + " ms");
         buildSucceeded = true;
         androidCall("onCompilerSuccess", toBase64(rom), "GBDK Emscripten 1.0.2");
@@ -340,8 +332,6 @@ window.compileSource = async function (source) {
         log("[BUILD ERROR] " + message);
         fail(message);
     } finally {
-        // Each Build gets brand-new Emscripten runtimes and a fresh virtual filesystem.
-        // Destroying the iframes releases the old heap and prevents SDCC state leaking into the next build.
         destroyCompilerModules();
         busy = false;
         log(buildSucceeded ? "[BUILD] Compiler session cleaned." : "[BUILD] Failed session cleaned.");
