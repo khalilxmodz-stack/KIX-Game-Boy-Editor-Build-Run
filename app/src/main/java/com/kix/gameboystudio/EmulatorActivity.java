@@ -33,6 +33,7 @@ public class EmulatorActivity extends Activity {
     private static final int SCREEN_HEIGHT = 144;
     private static final int AUDIO_SAMPLE_RATE = 44100;
     private static final int AUDIO_SAMPLES_PER_FRAME = 1476;
+    private static final long FRAME_PERIOD_NANOS = 16_742_706L;
 
     private static final int JOY_A = 0x01;
     private static final int JOY_B = 0x02;
@@ -75,6 +76,7 @@ public class EmulatorActivity extends Activity {
     private AudioTrack audioTrack;
     private final short[] audioFrame = new short[AUDIO_SAMPLES_PER_FRAME];
     private boolean soundEnabled = true;
+    private long nextFrameNanos;
     private boolean running = false;
     private boolean loaded = false;
     private boolean destroyed = false;
@@ -89,7 +91,16 @@ public class EmulatorActivity extends Activity {
                 if (soundEnabled && audioTrack != null) writeAudioFrame(pcm);
                 bitmap.setPixels(pixels, 0, SCREEN_WIDTH, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
                 screenView.postInvalidateOnAnimation();
-                handler.postDelayed(this, 16);
+                long now = System.nanoTime();
+                long nextDeadline = nextFrameNanos + FRAME_PERIOD_NANOS;
+                long delayNanos = nextDeadline - now;
+                if (delayNanos < 0) {
+                    nextFrameNanos = now;
+                    delayNanos = FRAME_PERIOD_NANOS;
+                } else {
+                    nextFrameNanos = nextDeadline;
+                }
+                handler.postDelayed(this, delayNanos / 1000000L);
             } else {
                 running = false;
                 stateText.setText(nativeError());
@@ -371,6 +382,7 @@ public class EmulatorActivity extends Activity {
 
     private void scheduleFrames() {
         handler.removeCallbacks(frameLoop);
+        nextFrameNanos = System.nanoTime();
         running = true;
         handler.post(frameLoop);
     }
