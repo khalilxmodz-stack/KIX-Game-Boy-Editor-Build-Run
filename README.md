@@ -10,7 +10,7 @@
 
 [![Android](https://img.shields.io/badge/Platform-Android-3DDC84?logo=android)](https://www.android.com/)
 [![Language](https://img.shields.io/badge/Language-C-00599C?logo=c)](https://en.cppreference.com/w/c)
-[![Version](https://img.shields.io/badge/Version-1.8.0-blue)](https://github.com/khalilxmodz-stack/KIX-Game-Boy-Editor-Build-Run)
+[![Version](https://img.shields.io/badge/Version-1.9.0-blue)](https://github.com/khalilxmodz-stack/KIX-Game-Boy-Editor-Build-Run)
 [![Build](https://img.shields.io/badge/Build-GitHub_Actions-2088FF?logo=githubactions)](https://github.com/khalilxmodz-stack/KIX-Game-Boy-Editor-Build-Run/actions)
 
 **Write C · Build a ROM · Play it with graphics and stereo Game Boy sound**
@@ -27,7 +27,7 @@ Edit C source files, build a .gb ROM locally, launch it in the built-in emulator
 
 **Target:** original monochrome Game Boy (DMG). This is not a Game Boy Color development environment.
 
-## What's new in 1.8.0
+## What's new in 1.9.0
 
 - Enabled the Game Boy APU in the embedded Peanut-GB emulator.
 - Integrated MiniGB APU for the four DMG sound channels: pulse channel 1 with sweep, pulse channel 2, programmable wave and noise.
@@ -40,6 +40,8 @@ Edit C source files, build a .gb ROM locally, launch it in the built-in emulator
 - Added 20 new editor palettes for a total of 26 themes, including C64, DOS, Amber, Matrix, Dracula, Monokai, Nord, Solarized, Gruvbox, Cyberpunk, Rose, Mint, Sunset, Ice, Blueprint and Forest.
 - Added a dedicated C language guide covering fundamentals, functions, arrays, pointers, structures, standard-style input/output, Game Boy joypad input and screen text output.
 - Redesigned the touch controller with a drawn cruciform D-pad, textured action buttons and classic Game Boy-inspired SELECT/START controls.
+- Added **KIX Sky Raid**, a complete playable vertical air-combat shooter for the original Game Boy DMG.
+- Added a CI compile-and-link check for the full game source and a separate downloadable `.gb` ROM artifact.
 
 ## Main features
 
@@ -119,7 +121,10 @@ The in-app Game Boy guide is stored in app/src/main/assets/guide/gameboy_guide.t
 - Game Boy APU channels, sound registers, wave and noise.
 - Memory, performance, interrupts, debugging and API quick reference.
 
-A separate C Language Guide is stored in app/src/main/assets/guide/c_language_guide.txt. It teaches C fundamentals and explains the difference between desktop standard input/output and real Game Boy input through joypad() and text output through the GBDK console. Bundled C examples are under app/src/main/assets/examples/, including sound_test.c.
+A separate C Language Guide is stored in app/src/main/assets/guide/c_language_guide.txt. It teaches C fundamentals and explains the difference between desktop standard input/output and real Game Boy input through joypad() and text output through the GBDK console. Bundled C examples are under app/src/main/assets/examples/, including sound_test.c and **air_combat.c** (KIX Sky Raid).
+
+### KIX Sky Raid — Air Combat
+Open **File → Examples → Air Combat** to copy the full game into the current project. Build the project, then press **RUN** to play it in the embedded DMG emulator. Controls: D-pad to fly, **A** to fire, **B** to use one of three smart bombs, and **START** to pause/resume. Shoot enemy aircraft, dodge enemy fire, collect score, survive increasingly fast waves and restart after Game Over. The Android CI workflow also publishes `KIX-Sky-Raid.gb` as a separate Game Boy ROM artifact.
 
 ## Android compatibility
 
@@ -128,7 +133,7 @@ A separate C Language Guide is stored in app/src/main/assets/guide/c_language_gu
 | Minimum Android | 6.0 / API 23 |
 | Target SDK | 35 |
 | Application ID | com.kix.gameboystudio |
-| Version | 1.8.0 (versionCode 10) |
+| Version | 1.9.0 (versionCode 11) |
 | Java | 17 |
 | Gradle | 8.9 in CI |
 | Android NDK | 27.2.12479018 |
