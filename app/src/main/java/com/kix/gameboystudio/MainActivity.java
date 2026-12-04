@@ -347,7 +347,68 @@ public class MainActivity extends Activity {
         editor.input.postDelayed(editorAssistRunnable, 100);
     }
 
+    private void setExtendedPalette(int n, int d, int a, int f, int y, int mt, int mb,
+                                    int tb, int bc, int bb, int gu, int hi, int ob, int ot,
+                                    int sb, int st, int cb, int cbar) {
+        navy = n; deepBlue = d; cyan = a; white = f; yellow = y;
+        menuText = mt; menuBarColor = mb; toolBarColor = tb;
+        buttonColor = bc; buttonBorderColor = bb; gutterColor = gu; hintColor = hi;
+        outputBackgroundColor = ob; outputTextColor = ot;
+        statusBackgroundColor = sb; statusTextColor = st;
+        completionBackgroundColor = cb; completionBarBackgroundColor = cbar;
+    }
+
+    private boolean applyExtendedPalette(String id) {
+        switch (id) {
+            case "classic-c64":
+                setExtendedPalette(0xFF352879,0xFF241B5B,0xFF80D8FF,0xFFE7E4FF,0xFFFFD866,0xFFFFFFFF,0xFF6B5CA5,0xFF30276F,0xFF51459A,0xFF9A8BE0,0xFF241B5B,0xFFAAA1D1,0xFF100E25,0xFFB8F2E6,0xFF51459A,0xFFFFFFFF,0xFF30276F,0xFF352879); return true;
+            case "classic-dos":
+                setExtendedPalette(0xFF000000,0xFF101010,0xFF55FF55,0xFFDDDDDD,0xFFFFFF55,0xFFDDDDDD,0xFF5555AA,0xFF222222,0xFF333333,0xFF55AA55,0xFF101010,0xFFAAAAAA,0xFF050505,0xFF55FF55,0xFF5555AA,0xFFFFFFFF,0xFF222222,0xFF000000); return true;
+            case "amber":
+                setExtendedPalette(0xFF211707,0xFF130D04,0xFFFFB52E,0xFFFFE3A3,0xFFFFCF67,0xFFFFE3A3,0xFF76501A,0xFF33220C,0xFF563A13,0xFFD79B35,0xFF130D04,0xFFB9975A,0xFF080602,0xFFFFC96B,0xFF76501A,0xFFFFFFFF,0xFF33220C,0xFF211707); return true;
+            case "matrix":
+                setExtendedPalette(0xFF03150B,0xFF010A05,0xFF00F078,0xFFD7FFE8,0xFF8CFFB1,0xFFD7FFE8,0xFF07552C,0xFF032B18,0xFF075B30,0xFF00D96B,0xFF010A05,0xFF70B98B,0xFF000603,0xFF70FF9F,0xFF07552C,0xFFFFFFFF,0xFF032B18,0xFF03150B); return true;
+            case "dracula":
+                setExtendedPalette(0xFF282A36,0xFF191A24,0xFF8BE9FD,0xFFF8F8F2,0xFFFFD866,0xFFF8F8F2,0xFF44475A,0xFF303341,0xFF45495C,0xFFBD93F9,0xFF191A24,0xFF9EA3B8,0xFF171821,0xFF8BE9FD,0xFF44475A,0xFFFFFFFF,0xFF303341,0xFF282A36); return true;
+            case "monokai":
+                setExtendedPalette(0xFF272822,0xFF1D1E19,0xFFA6E22E,0xFFF8F8F2,0xFFE6DB74,0xFFF8F8F2,0xFF49483E,0xFF34352E,0xFF49483E,0xFFA6E22E,0xFF1D1E19,0xFF9B9B8C,0xFF161711,0xFFA6E22E,0xFF49483E,0xFFFFFFFF,0xFF34352E,0xFF272822); return true;
+            case "nord":
+                setExtendedPalette(0xFF2E3440,0xFF242A34,0xFF88C0D0,0xFFECEFF4,0xFFEBCB8B,0xFFECEFF4,0xFF434C5E,0xFF353E4D,0xFF434C5E,0xFF81A1C1,0xFF242A34,0xFF9AA7B7,0xFF202630,0xFFA3BE8C,0xFF434C5E,0xFFFFFFFF,0xFF353E4D,0xFF2E3440); return true;
+            case "solarized":
+                setExtendedPalette(0xFF002B36,0xFF001F27,0xFF2AA198,0xFFEEE8D5,0xFFB58900,0xFFEEE8D5,0xFF586E75,0xFF073642,0xFF124B58,0xFF2AA198,0xFF001F27,0xFF93A1A1,0xFF00171D,0xFF859900,0xFF586E75,0xFFFFFFFF,0xFF073642,0xFF002B36); return true;
+            case "gruvbox":
+                setExtendedPalette(0xFF282828,0xFF1D2021,0xFF83A598,0xFFEBDBB2,0xFFFABD2F,0xFFEBDBB2,0xFF504945,0xFF3C3836,0xFF504945,0xFFB8BB26,0xFF1D2021,0xFFA89984,0xFF171819,0xFFB8BB26,0xFF504945,0xFFFFFFFF,0xFF3C3836,0xFF282828); return true;
+            case "cyberpunk":
+                setExtendedPalette(0xFF170B2B,0xFF0D061A,0xFF00F5FF,0xFFFFF0FA,0xFFFF3CAC,0xFFFFF0FA,0xFF512080,0xFF291044,0xFF42146B,0xFFFF3CAC,0xFF0D061A,0xFFB78CCB,0xFF080311,0xFF00F5FF,0xFF512080,0xFFFFFFFF,0xFF291044,0xFF170B2B); return true;
+            case "rose":
+                setExtendedPalette(0xFF2A1722,0xFF1C0E16,0xFFFF91B5,0xFFFFEAF1,0xFFFFC1D6,0xFFFFEAF1,0xFF713C55,0xFF3D2030,0xFF653348,0xFFDF82A4,0xFF1C0E16,0xFFC28DA2,0xFF120910,0xFFFFB7CD,0xFF713C55,0xFFFFFFFF,0xFF3D2030,0xFF2A1722); return true;
+            case "slate":
+                setExtendedPalette(0xFF202A36,0xFF141C25,0xFF9CC3D5,0xFFE6EDF3,0xFFFFC857,0xFFE6EDF3,0xFF405366,0xFF293746,0xFF405366,0xFF83AFC2,0xFF141C25,0xFF91A3B5,0xFF0E141B,0xFFB5D5E3,0xFF405366,0xFFFFFFFF,0xFF293746,0xFF202A36); return true;
+            case "mint":
+                setExtendedPalette(0xFF122A27,0xFF0A1B19,0xFF71E0C1,0xFFE5FFF6,0xFFFFD18C,0xFFE5FFF6,0xFF28685A,0xFF193E37,0xFF28685A,0xFF71E0C1,0xFF0A1B19,0xFF8EBFB2,0xFF06110F,0xFF9AF0D3,0xFF28685A,0xFFFFFFFF,0xFF193E37,0xFF122A27); return true;
+            case "sunset":
+                setExtendedPalette(0xFF2A1B2E,0xFF1B1120,0xFFFFA66D,0xFFFFE9D8,0xFFFFD166,0xFFFFE9D8,0xFF70405D,0xFF3C2539,0xFF70405D,0xFFFFA66D,0xFF1B1120,0xFFC29A9A,0xFF120B16,0xFFFFB77D,0xFF70405D,0xFFFFFFFF,0xFF3C2539,0xFF2A1B2E); return true;
+            case "ice":
+                setExtendedPalette(0xFF102638,0xFF091B2A,0xFF86DCFF,0xFFEAF8FF,0xFFB7E5F5,0xFFEAF8FF,0xFF285675,0xFF18384F,0xFF285675,0xFF86DCFF,0xFF091B2A,0xFF91B9CC,0xFF050F18,0xFF9EDFFF,0xFF285675,0xFFFFFFFF,0xFF18384F,0xFF102638); return true;
+            case "paper":
+                setExtendedPalette(0xFFF2EBDD,0xFFE7DDC9,0xFF8E5A3C,0xFF342B25,0xFFB36B35,0xFFFFFFFF,0xFF79543D,0xFF5D4434,0xFF8E5A3C,0xFFB98555,0xFFE7DDC9,0xFF88796B,0xFFFAF6EC,0xFF4F6B48,0xFF79543D,0xFFFFFFFF,0xFFE7DDC9,0xFFF2EBDD); return true;
+            case "terminal":
+                setExtendedPalette(0xFF101010,0xFF070707,0xFF33DD66,0xFFE0FFE8,0xFF77FF99,0xFFE0FFE8,0xFF343434,0xFF202020,0xFF303030,0xFF33DD66,0xFF070707,0xFF929292,0xFF000000,0xFF66F08C,0xFF343434,0xFFFFFFFF,0xFF202020,0xFF101010); return true;
+            case "blueprint":
+                setExtendedPalette(0xFF0B2B4B,0xFF071D35,0xFF7FDBFF,0xFFE9F7FF,0xFFFFD166,0xFFE9F7FF,0xFF1B5A86,0xFF103B62,0xFF1B5A86,0xFF7FDBFF,0xFF071D35,0xFF8FB8D0,0xFF041426,0xFF9BDBF5,0xFF1B5A86,0xFFFFFFFF,0xFF103B62,0xFF0B2B4B); return true;
+            case "retro-red":
+                setExtendedPalette(0xFF2B1114,0xFF19090C,0xFFFF7777,0xFFFFE8E8,0xFFFFC46B,0xFFFFE8E8,0xFF702A35,0xFF3D1820,0xFF702A35,0xFFEA6878,0xFF19090C,0xFFC08C91,0xFF100507,0xFFFF9CA5,0xFF702A35,0xFFFFFFFF,0xFF3D1820,0xFF2B1114); return true;
+            case "forest":
+                setExtendedPalette(0xFF17271B,0xFF0C1810,0xFFA8D58D,0xFFEAF4E2,0xFFE8C77A,0xFFEAF4E2,0xFF405F3B,0xFF243C29,0xFF405F3B,0xFFA8D58D,0xFF0C1810,0xFFA0B493,0xFF071009,0xFFBBDD9A,0xFF405F3B,0xFFFFFFFF,0xFF243C29,0xFF17271B); return true;
+            default: return false;
+        }
+    }
+
     private void applyPalette() {
+        if (applyExtendedPalette(themeId)) {
+            turboTheme = "turbo".equals(themeId);
+            return;
+        }
         switch (themeId) {
             case "dark":
                 navy = 0xFF171A26;
@@ -846,7 +907,7 @@ public class MainActivity extends Activity {
                 items = new String[]{"Font size", "Toggle line numbers", "Toggle word wrap", "Themes..."};
                 break;
             default:
-                items = new String[]{"Game Boy Development Guide", "GBDK API help", "Keyboard shortcuts", "About KIX Game Boy Studio"};
+                items = new String[]{"Game Boy Development Guide", "C Language Guide", "GBDK API help", "Keyboard shortcuts", "About KIX Game Boy Studio"};
                 break;
         }
         for (String item : items) popup.getMenu().add(item);
@@ -889,6 +950,7 @@ public class MainActivity extends Activity {
                 break;
             case "Themes...": showThemeDialog(); break;
             case "Game Boy Development Guide": showGuide(); break;
+            case "C Language Guide": showCLanguageGuide(); break;
             case "GBDK API help": showApiHelp(); break;
             case "Keyboard shortcuts": showShortcuts(); break;
             case "About KIX Game Boy Studio": showAbout(); break;
@@ -897,10 +959,20 @@ public class MainActivity extends Activity {
 
     private void showThemeDialog() {
         String[] labels = {
-                "Turbo C Classic", "Modern Dark", "Light Paper",
-                "Game Boy Green", "Ocean Blue", "Midnight Purple"
+                "Turbo C Classic", "Modern Dark", "Light Paper", "Game Boy Green",
+                "Ocean Blue", "Midnight Purple", "Classic C64", "Classic DOS",
+                "Amber Terminal", "Matrix Green", "Dracula", "Monokai", "Nord",
+                "Solarized Dark", "Gruvbox", "Cyberpunk Neon", "Rose Night", "Slate",
+                "Mint", "Sunset", "Ice Blue", "Paper & Ink", "Green Terminal",
+                "Blueprint", "Retro Red", "Forest"
         };
-        String[] ids = {"turbo", "dark", "light", "gameboy", "ocean", "purple"};
+        String[] ids = {
+                "turbo", "dark", "light", "gameboy", "ocean", "purple",
+                "classic-c64", "classic-dos", "amber", "matrix", "dracula", "monokai",
+                "nord", "solarized", "gruvbox", "cyberpunk", "rose", "slate",
+                "mint", "sunset", "ice", "paper", "terminal", "blueprint",
+                "retro-red", "forest"
+        };
         int selected = 0;
         for (int i = 0; i < ids.length; i++) {
             if (ids[i].equals(themeId)) selected = i;
@@ -1569,34 +1641,41 @@ public class MainActivity extends Activity {
         if (currentSuggestions.isEmpty() || editor == null) { dismissCompletions(); return; }
         ensureCompletionPopup();
         completionList.removeAllViews();
-        int count = Math.min(9, currentSuggestions.size());
+        int count = Math.min(7, currentSuggestions.size());
         for (int i = 0; i < count; i++) {
             final int index = i;
             CompletionEntry entry = currentSuggestions.get(i);
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(7), 0, dp(7), 0);
+            row.setPadding(dp(5), 0, dp(5), 0);
             row.setBackgroundColor(i == completionSelection ? 0xFF42536F : completionBackgroundColor);
 
             TextView kind = text(entry.kind.toUpperCase(java.util.Locale.ROOT), 8,
                     i == completionSelection ? 0xFFFFFFFF : cyan, true);
             kind.setGravity(Gravity.CENTER_VERTICAL);
-            row.addView(kind, new LinearLayout.LayoutParams(dp(65), -1));
+            row.addView(kind, new LinearLayout.LayoutParams(dp(52), -1));
 
-            TextView name = text(entry.name, 12, i == completionSelection ? 0xFFFFFFFF : yellow, true);
+            TextView name = text(entry.name, 11, i == completionSelection ? 0xFFFFFFFF : yellow, true);
+            name.setSingleLine(true);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
             name.setGravity(Gravity.CENTER_VERTICAL);
             row.addView(name, new LinearLayout.LayoutParams(0, -1, 1));
 
-            TextView detail = text(entry.description, 8, i == completionSelection ? 0xFFE2E8F0 : hintColor, false);
+            TextView detail = text(entry.description, 7, i == completionSelection ? 0xFFE2E8F0 : hintColor, false);
+            detail.setSingleLine(true);
+            detail.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            detail.setMaxWidth(dp(78));
             detail.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
             row.addView(detail, new LinearLayout.LayoutParams(-2, -1));
 
-            completionList.addView(row, new LinearLayout.LayoutParams(-1, dp(35)));
+            completionList.addView(row, new LinearLayout.LayoutParams(-1, dp(29)));
             row.setOnClickListener(v -> insertAutoComplete(currentSuggestions.get(index)));
         }
 
-        int height = dp(count * 35 + 4);
+        int height = dp(count * 29 + 4);
+        int popupWidth = Math.max(dp(180), Math.min(dp(292),
+                getResources().getDisplayMetrics().widthPixels - dp(24)));
         int cursor = Math.max(0, Math.min(editor.input.getSelectionStart(), editor.input.length()));
         android.text.Layout layout = editor.input.getLayout();
         int xOffset = dp(4), yOffset = -editor.input.getHeight() + dp(4);
@@ -1610,9 +1689,9 @@ public class MainActivity extends Activity {
         final int popupXOffset = xOffset;
         final int popupYOffset = yOffset;
         if (completionPopup.isShowing()) {
-            completionPopup.update(editor.input, popupXOffset, popupYOffset, dp(326), height);
+            completionPopup.update(editor.input, popupXOffset, popupYOffset, popupWidth, height);
         } else {
-            completionPopup.setWidth(dp(326));
+            completionPopup.setWidth(popupWidth);
             completionPopup.setHeight(height);
             editor.input.post(() -> {
                 if (completionPopup != null && !completionPopup.isShowing()
@@ -1686,6 +1765,30 @@ public class MainActivity extends Activity {
             prefs.edit().putFloat("font_size", fontSize).apply();
             editor.setFontSize(fontSize);
         }).show();
+    }
+
+    private void showCLanguageGuide() {
+        try {
+            TextView content = text(readAssetText("guide/c_language_guide.txt"), 13, white, false);
+            content.setTypeface(Typeface.MONOSPACE);
+            content.setTextIsSelectable(true);
+            content.setLineSpacing(dp(4), 1.0f);
+            content.setPadding(dp(12), dp(12), dp(12), dp(12));
+            ScrollView scroll = new ScrollView(this);
+            scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
+            AlertDialog dialog = new AlertDialog.Builder(this)
+                    .setTitle("C Language Guide · Input / Output")
+                    .setView(scroll)
+                    .setPositiveButton("CLOSE", null)
+                    .create();
+            dialog.show();
+            if (dialog.getWindow() != null) {
+                int height = (int) (getResources().getDisplayMetrics().heightPixels * 0.84f);
+                dialog.getWindow().setLayout(WindowManager.LayoutParams.MATCH_PARENT, height);
+            }
+        } catch (Exception error) {
+            Toast.makeText(this, "C guide could not be opened: " + error.getMessage(), Toast.LENGTH_LONG).show();
+        }
     }
 
     private void showGuide() {
