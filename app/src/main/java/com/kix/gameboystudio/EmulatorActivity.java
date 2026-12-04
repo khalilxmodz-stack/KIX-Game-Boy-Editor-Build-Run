@@ -192,33 +192,47 @@ public class EmulatorActivity extends Activity {
 
         LinearLayout controls = new LinearLayout(this);
         controls.setGravity(Gravity.CENTER_VERTICAL);
-        controls.setPadding(dp(10), dp(10), dp(10), dp(12));
-        controls.setBackgroundColor(0xFF0B0F16);
+        controls.setPadding(dp(12), dp(9), dp(12), dp(10));
+        android.graphics.drawable.GradientDrawable shell = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xFFD7D8CF, 0xFFB9BBAF, 0xFFA6A99D});
+        shell.setCornerRadius(dp(17));
+        shell.setStroke(dp(1), 0xFF777B72);
+        controls.setBackground(shell);
+        controls.setElevation(dp(4));
 
-        LinearLayout dpad = new LinearLayout(this);
-        dpad.setOrientation(LinearLayout.VERTICAL);
-        dpad.setGravity(Gravity.CENTER);
-        dpad.addView(makeButton("▲", JOY_UP, 52));
-        LinearLayout horizontal = new LinearLayout(this);
-        horizontal.setGravity(Gravity.CENTER);
-        horizontal.addView(makeButton("◀", JOY_LEFT, 52));
-        View gap = new View(this);
-        horizontal.addView(gap, new LinearLayout.LayoutParams(dp(8), dp(8)));
-        horizontal.addView(makeButton("▶", JOY_RIGHT, 52));
-        dpad.addView(horizontal);
-        dpad.addView(makeButton("▼", JOY_DOWN, 52));
-        controls.addView(dpad, new LinearLayout.LayoutParams(0, -2, 1));
+        DPadView dpad = new DPadView();
+        LinearLayout.LayoutParams dpadParams = new LinearLayout.LayoutParams(dp(136), dp(136));
+        dpadParams.weight = 1f;
+        controls.addView(dpad, dpadParams);
 
         LinearLayout actionControls = new LinearLayout(this);
         actionControls.setOrientation(LinearLayout.VERTICAL);
         actionControls.setGravity(Gravity.CENTER);
-        LinearLayout ab = new LinearLayout(this);
-        ab.setGravity(Gravity.CENTER);
-        ab.addView(makeButton("B", JOY_B, 62));
-        View abGap = new View(this);
-        ab.addView(abGap, new LinearLayout.LayoutParams(dp(12), dp(10)));
-        ab.addView(makeButton("A", JOY_A, 62));
-        actionControls.addView(ab);
+        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        controls.addView(actionControls, actionParams);
+
+        TextView consoleBrand = text("GAME BOY", 9, 0xFF4A514A, true);
+        consoleBrand.setGravity(Gravity.CENTER);
+        consoleBrand.setLetterSpacing(0.16f);
+        LinearLayout.LayoutParams brandParams = new LinearLayout.LayoutParams(-1, dp(18));
+        brandParams.bottomMargin = dp(2);
+        actionControls.addView(consoleBrand, brandParams);
+
+        FrameLayout actionPad = new FrameLayout(this);
+        actionControls.addView(actionPad, new LinearLayout.LayoutParams(dp(150), dp(94)));
+        TextView buttonB = makeButton("B", JOY_B, 58);
+        TextView buttonA = makeButton("A", JOY_A, 58);
+        FrameLayout.LayoutParams bParams = new FrameLayout.LayoutParams(dp(58), dp(58),
+                Gravity.TOP | Gravity.LEFT);
+        bParams.leftMargin = dp(10);
+        bParams.topMargin = dp(31);
+        actionPad.addView(buttonB, bParams);
+        FrameLayout.LayoutParams aParams = new FrameLayout.LayoutParams(dp(58), dp(58),
+                Gravity.TOP | Gravity.LEFT);
+        aParams.leftMargin = dp(82);
+        aParams.topMargin = dp(2);
+        actionPad.addView(buttonA, aParams);
 
         LinearLayout startSelect = new LinearLayout(this);
         startSelect.setGravity(Gravity.CENTER);
@@ -228,10 +242,11 @@ public class EmulatorActivity extends Activity {
         View ssGap = new View(this);
         startSelect.addView(ssGap, new LinearLayout.LayoutParams(dp(8), dp(8)));
         startSelect.addView(start);
-        actionControls.addView(startSelect);
-        controls.addView(actionControls, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams ssParams = new LinearLayout.LayoutParams(-1, dp(29));
+        ssParams.topMargin = dp(1);
+        actionControls.addView(startSelect, ssParams);
 
-        root.addView(controls, new LinearLayout.LayoutParams(-1, dp(174)));
+        root.addView(controls, new LinearLayout.LayoutParams(-1, dp(178)));
 
         LinearLayout bottom = new LinearLayout(this);
         bottom.setGravity(Gravity.CENTER);
@@ -266,30 +281,163 @@ public class EmulatorActivity extends Activity {
     }
 
     private TextView makeButton(String caption, int button, int size) {
-        TextView view = text(caption, 20, 0xFFE8F4E1, true);
+        TextView view = text(caption, 21, 0xFFFFEAF0, true);
         view.setGravity(Gravity.CENTER);
-        android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
+        int[] colors = button == JOY_A
+                ? new int[]{0xFFB65A78, 0xFF8C3154, 0xFF67233D}
+                : new int[]{0xFFB45A76, 0xFF85304F, 0xFF5C2038};
+        android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR, colors);
         shape.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        shape.setColor(0xFF263342);
-        shape.setStroke(dp(1), 0xFF53677C);
+        shape.setStroke(dp(2), 0xFF552238);
         view.setBackground(shape);
-        view.setElevation(dp(2));
-        view.setOnTouchListener((v, event) -> handleButtonTouch(button, event));
+        view.setElevation(dp(5));
+        view.setShadowLayer(dp(1), 0, dp(1), 0x553D1726);
+        view.setOnTouchListener((v, event) -> {
+            if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                view.setScaleX(0.94f);
+                view.setScaleY(0.94f);
+            } else if (event.getAction() == MotionEvent.ACTION_UP
+                    || event.getAction() == MotionEvent.ACTION_CANCEL) {
+                view.setScaleX(1f);
+                view.setScaleY(1f);
+            }
+            return handleButtonTouch(button, event);
+        });
         view.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
         return view;
     }
 
     private TextView makeSmallButton(String caption, int button) {
-        TextView view = text(caption, 9, 0xFFCCD7E4, true);
+        TextView view = text(caption, 8, 0xFF4A4A43, true);
         view.setGravity(Gravity.CENTER);
-        android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
-        shape.setColor(0xFF263342);
-        shape.setCornerRadius(dp(12));
-        shape.setStroke(dp(1), 0xFF53677C);
+        android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xFFE0E0D8, 0xFFA8AAA2});
+        shape.setCornerRadius(dp(14));
+        shape.setStroke(dp(1), 0xFF73766E);
         view.setBackground(shape);
-        view.setPadding(dp(12), dp(9), dp(12), dp(9));
-        view.setOnTouchListener((v, event) -> handleButtonTouch(button, event));
+        view.setElevation(dp(2));
+        view.setPadding(dp(12), dp(7), dp(12), dp(7));
+        view.setOnTouchListener((v, event) -> {
+            if (event.getAction() == MotionEvent.ACTION_DOWN) view.setAlpha(0.72f);
+            else if (event.getAction() == MotionEvent.ACTION_UP
+                    || event.getAction() == MotionEvent.ACTION_CANCEL) view.setAlpha(1f);
+            return handleButtonTouch(button, event);
+        });
         return view;
+    }
+
+    private final class DPadView extends View {
+        private final Paint body = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint arrows = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int activeDirection = 0;
+
+        DPadView() {
+            super(EmulatorActivity.this);
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+            setBackgroundColor(0x00000000);
+            shadow.setColor(0xFF24272A);
+            shadow.setShadowLayer(dp(3), 0, dp(3), 0x66000000);
+            arrows.setColor(0xFFD6D9D0);
+            arrows.setStyle(Paint.Style.FILL);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth();
+            float h = getHeight();
+            float cx = w / 2f;
+            float cy = h / 2f;
+            float arm = Math.min(w, h) * 0.30f;
+            float half = Math.min(w, h) * 0.17f;
+            RectF vertical = new RectF(cx - half, dp(3), cx + half, h - dp(3));
+            RectF horizontal = new RectF(dp(3), cy - half, w - dp(3), cy + half);
+
+            canvas.drawRoundRect(vertical, dp(6), dp(6), shadow);
+            canvas.drawRoundRect(horizontal, dp(6), dp(6), shadow);
+            body.setShader(new android.graphics.LinearGradient(0, 0, 0, h,
+                    0xFF44494A, 0xFF171B1E, android.graphics.Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(vertical, dp(6), dp(6), body);
+            canvas.drawRoundRect(horizontal, dp(6), dp(6), body);
+            body.setShader(null);
+
+            Paint separator = new Paint(Paint.ANTI_ALIAS_FLAG);
+            separator.setColor(0x335F6668);
+            separator.setStrokeWidth(dp(1));
+            canvas.drawLine(cx, dp(7), cx, cy - half, separator);
+            canvas.drawLine(cx, cy + half, cx, h - dp(7), separator);
+            canvas.drawLine(dp(7), cy, cx - half, cy, separator);
+            canvas.drawLine(cx + half, cy, w - dp(7), cy, separator);
+
+            drawArrow(canvas, cx, h * 0.19f, 0);
+            drawArrow(canvas, cx, h * 0.81f, 1);
+            drawArrow(canvas, w * 0.19f, cy, 2);
+            drawArrow(canvas, w * 0.81f, cy, 3);
+
+            if (activeDirection != 0) {
+                RectF pressed = new RectF();
+                if (activeDirection == JOY_UP) pressed.set(cx - half, dp(3), cx + half, cy - half);
+                else if (activeDirection == JOY_DOWN) pressed.set(cx - half, cy + half, cx + half, h - dp(3));
+                else if (activeDirection == JOY_LEFT) pressed.set(dp(3), cy - half, cx - half, cy + half);
+                else pressed.set(cx + half, cy - half, w - dp(3), cy + half);
+                Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
+                glow.setColor(0x557C9292);
+                canvas.drawRoundRect(pressed, dp(5), dp(5), glow);
+            }
+        }
+
+        private void drawArrow(Canvas canvas, float x, float y, int direction) {
+            float s = dp(7);
+            android.graphics.Path path = new android.graphics.Path();
+            if (direction == 0) {
+                path.moveTo(x, y - s); path.lineTo(x - s, y + s * 0.7f); path.lineTo(x + s, y + s * 0.7f);
+            } else if (direction == 1) {
+                path.moveTo(x, y + s); path.lineTo(x - s, y - s * 0.7f); path.lineTo(x + s, y - s * 0.7f);
+            } else if (direction == 2) {
+                path.moveTo(x - s, y); path.lineTo(x + s * 0.7f, y - s); path.lineTo(x + s * 0.7f, y + s);
+            } else {
+                path.moveTo(x + s, y); path.lineTo(x - s * 0.7f, y - s); path.lineTo(x - s * 0.7f, y + s);
+            }
+            path.close();
+            canvas.drawPath(path, arrows);
+        }
+
+        private int directionAt(float x, float y) {
+            float horizontal = x / Math.max(1f, getWidth());
+            float vertical = y / Math.max(1f, getHeight());
+            if (vertical < 0.34f) return JOY_UP;
+            if (vertical > 0.66f) return JOY_DOWN;
+            if (horizontal < 0.34f) return JOY_LEFT;
+            if (horizontal > 0.66f) return JOY_RIGHT;
+            return 0;
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            if (event.getAction() == MotionEvent.ACTION_DOWN
+                    || event.getAction() == MotionEvent.ACTION_MOVE) {
+                int next = directionAt(event.getX(), event.getY());
+                if (next != activeDirection) {
+                    if (activeDirection != 0) pressedButtons &= ~activeDirection;
+                    activeDirection = next;
+                    if (activeDirection != 0) pressedButtons |= activeDirection;
+                    nativeSetJoypad(pressedButtons);
+                    invalidate();
+                }
+                return true;
+            }
+            if (event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL) {
+                if (activeDirection != 0) pressedButtons &= ~activeDirection;
+                activeDirection = 0;
+                nativeSetJoypad(pressedButtons);
+                invalidate();
+                return true;
+            }
+            return true;
+        }
     }
 
     private boolean handleButtonTouch(int button, MotionEvent event) {
