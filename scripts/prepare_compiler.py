@@ -45,6 +45,8 @@ def main():
         air_combat_source = ROOT / "app" / "src" / "main" / "assets" / "examples" / "air_combat.c"
         air_combat_object = temp / "kix_air_combat.o"
         air_combat_rom = temp / "kix_air_combat.gb"
+        air_combat_export = ROOT / "app" / "build" / "outputs" / "rom" / "KIX-Sky-Raid.gb"
+        air_combat_export.parent.mkdir(parents=True, exist_ok=True)
         if not air_combat_source.is_file():
             raise RuntimeError("The Air Combat example source is missing")
         smoke_source.write_text(
@@ -73,6 +75,7 @@ const fs = require("fs");
   const airSource = process.argv[8];
   const airObject = process.argv[9];
   const airRom = process.argv[10];
+  const airExport = process.argv[11];
   const options = { include: [], mbcType: 0, romBanks: 2, ramBanks: 0 };
   await GBDK.compile(source, object, options);
   await GBDK.link([object], rom, options);
@@ -90,8 +93,9 @@ const fs = require("fs");
   await GBDK.link([airObject], airRom, options);
   const airSize = fs.statSync(airRom).size;
   if (airSize < 0x150) throw new Error("Air Combat ROM is too small: " + airSize);
+  fs.copyFileSync(airRom, airExport);
   console.log("GBDK smoke test OK: " + size + " + " + secondSize
-    + " byte test ROMs; Air Combat ROM: " + airSize + " bytes");
+    + " byte test ROMs; Air Combat ROM: " + airSize + " bytes at " + airExport);
 })().catch(function (error) {
   console.error(error && error.stack ? error.stack : error);
   process.exit(1);
@@ -104,6 +108,7 @@ const fs = require("fs");
                 str(smoke_source), str(smoke_object), str(smoke_rom),
                 str(smoke_source_again), str(smoke_object_again), str(smoke_rom_again),
                 str(air_combat_source), str(air_combat_object), str(air_combat_rom),
+                str(air_combat_export),
             ],
             cwd=temp,
             check=True,
