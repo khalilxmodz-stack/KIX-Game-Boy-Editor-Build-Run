@@ -222,7 +222,7 @@ function formatToolDiagnostics(module) {
     stdout.slice(-8).forEach(function (line) {
         if (line && details.indexOf(line) < 0) details.push(line);
     });
-    return details.join("\\n");
+    return details.join("\n");
 }
 
 function validateProjectIncludes(files, bundledHeaders) {
@@ -278,7 +278,7 @@ function callTool(module, args, expectedOutput, label) {
             log("[DIAGNOSTIC] " + diagnostics);
         }
         throw new Error(label + " exited with code " + status
-            + (diagnostics ? "\\nCompiler diagnostics:\\n" + diagnostics : ""));
+            + (diagnostics ? "\nCompiler diagnostics:\n" + diagnostics : ""));
     }
 
     try {
@@ -287,7 +287,7 @@ function callTool(module, args, expectedOutput, label) {
         var fsError = error && error.message ? error.message : String(error);
         var detail = formatToolDiagnostics(module);
         throw new Error(label + " did not create its expected output " + expectedOutput
-            + ". " + fsError + (detail ? "\\nCompiler output:\\n" + detail : ""));
+            + ". " + fsError + (detail ? "\nCompiler output:\n" + detail : ""));
     }
 }
 
@@ -352,6 +352,8 @@ window.compileProject = async function (projectFiles) {
             writeVirtualFile(preprocessor, "/src/" + file.name, encoder.encode(file.content));
         });
 
+        // sdcpp writes its .i output into /build; create that directory in its own virtual filesystem.
+        ensureDirectory(preprocessor, "/build");
         var objectPaths = [];
         sourceFiles.forEach(function (file, index) {
             var stem = "/build/unit_" + index;
