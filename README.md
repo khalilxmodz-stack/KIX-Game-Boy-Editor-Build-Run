@@ -10,7 +10,7 @@
 
 [![Android](https://img.shields.io/badge/Platform-Android-3DDC84?logo=android)](https://www.android.com/)
 [![Language](https://img.shields.io/badge/Language-C-00599C?logo=c)](https://en.cppreference.com/w/c)
-[![Version](https://img.shields.io/badge/Version-1.7.0-blue)](https://github.com/khalilxmodz-stack/KIX-Game-Boy-Editor-Build-Run)
+[![Version](https://img.shields.io/badge/Version-1.8.0-blue)](https://github.com/khalilxmodz-stack/KIX-Game-Boy-Editor-Build-Run)
 [![Build](https://img.shields.io/badge/Build-GitHub_Actions-2088FF?logo=githubactions)](https://github.com/khalilxmodz-stack/KIX-Game-Boy-Editor-Build-Run/actions)
 
 **Write C · Build a ROM · Play it with graphics and stereo Game Boy sound**
@@ -27,7 +27,7 @@ Edit C source files, build a .gb ROM locally, launch it in the built-in emulator
 
 **Target:** original monochrome Game Boy (DMG). This is not a Game Boy Color development environment.
 
-## What's new in 1.7.0
+## What's new in 1.8.0
 
 - Enabled the Game Boy APU in the embedded Peanut-GB emulator.
 - Integrated MiniGB APU for the four DMG sound channels: pulse channel 1 with sweep, pulse channel 2, programmable wave and noise.
@@ -36,7 +36,10 @@ Edit C source files, build a .gb ROM locally, launch it in the built-in emulator
 - Added a C sound-register example for a classic square-wave beep.
 - Expanded the in-app guide with 33 chapters covering C, Game Boy hardware, audio, graphics, memory, projects and debugging.
 - Improved IntelliSense-style completion with project declarations, struct-member suggestions, fuzzy matching, Game Boy sound-register symbols and code templates.
-- Increased the completion list to show more relevant suggestions.
+- Reduced the completion popup footprint: seven compact rows maximum, with adaptive width for phone screens.
+- Added 20 new editor palettes for a total of 26 themes, including C64, DOS, Amber, Matrix, Dracula, Monokai, Nord, Solarized, Gruvbox, Cyberpunk, Rose, Mint, Sunset, Ice, Blueprint and Forest.
+- Added a dedicated C language guide covering fundamentals, functions, arrays, pointers, structures, standard-style input/output, Game Boy joypad input and screen text output.
+- Redesigned the touch controller with a drawn cruciform D-pad, textured action buttons and classic Game Boy-inspired SELECT/START controls.
 
 ## Main features
 
@@ -49,6 +52,8 @@ Edit C source files, build a .gb ROM locally, launch it in the built-in emulator
 - Snippets for loops, a Game Boy main loop, sprite/background setup and a simple sound beep.
 - Automatic bracket/quote pairing, indentation and a top-toolbar TAB button.
 - Find, Go to Line, font-size and word-wrap controls.
+- 26 selectable classic and modern editor themes.
+- Compact contextual completion popup designed for portrait phone screens.
 - Open and save source files using Android's Storage Access Framework.
 - Local draft recovery.
 
@@ -61,7 +66,7 @@ Edit C source files, build a .gb ROM locally, launch it in the built-in emulator
 
 ### Built-in DMG emulator
 - Peanut-GB C99 CPU/video emulator core.
-- 160 × 144 display and touch controls.
+- 160 × 144 display and a classic Game Boy-inspired touch controller with a cruciform D-pad and separate A/B action keys.
 - Battery-backed cartridge RAM save import/export.
 - MiniGB APU audio emulation with four DMG channels.
 - 44.1 kHz stereo output through Android AudioTrack.
@@ -105,7 +110,7 @@ The editor provides:
 
 ## Guide and examples
 
-The in-app guide is stored in app/src/main/assets/guide/gameboy_guide.txt. Its 33 chapters cover:
+The in-app Game Boy guide is stored in app/src/main/assets/guide/gameboy_guide.txt. Its 33 chapters cover:
 - C data types, variables, qualifiers, expressions and control flow.
 - Functions, arrays, strings, pointers, structures, enumerations, unions and macros.
 - Multi-file project organisation and header guards.
@@ -114,7 +119,7 @@ The in-app guide is stored in app/src/main/assets/guide/gameboy_guide.txt. Its 3
 - Game Boy APU channels, sound registers, wave and noise.
 - Memory, performance, interrupts, debugging and API quick reference.
 
-Bundled C examples are under app/src/main/assets/examples/, including sound_test.c.
+A separate C Language Guide is stored in app/src/main/assets/guide/c_language_guide.txt. It teaches C fundamentals and explains the difference between desktop standard input/output and real Game Boy input through joypad() and text output through the GBDK console. Bundled C examples are under app/src/main/assets/examples/, including sound_test.c.
 
 ## Android compatibility
 
@@ -123,7 +128,7 @@ Bundled C examples are under app/src/main/assets/examples/, including sound_test
 | Minimum Android | 6.0 / API 23 |
 | Target SDK | 35 |
 | Application ID | com.kix.gameboystudio |
-| Version | 1.7.0 (versionCode 9) |
+| Version | 1.8.0 (versionCode 10) |
 | Java | 17 |
 | Gradle | 8.9 in CI |
 | Android NDK | 27.2.12479018 |
