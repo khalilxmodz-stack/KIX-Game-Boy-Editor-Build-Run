@@ -17,6 +17,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.Window;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -292,7 +293,6 @@ public class EmulatorActivity extends Activity {
         shape.setStroke(dp(2), 0xFF552238);
         view.setBackground(shape);
         view.setElevation(dp(5));
-        view.setShadowLayer(dp(1), 0, dp(1), 0x553D1726);
         view.setOnTouchListener((v, event) -> {
             if (event.getAction() == MotionEvent.ACTION_DOWN) {
                 view.setScaleX(0.94f);
