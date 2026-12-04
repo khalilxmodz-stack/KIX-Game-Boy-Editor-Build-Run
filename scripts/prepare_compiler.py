@@ -45,7 +45,7 @@ def main():
         air_combat_source = ROOT / "app" / "src" / "main" / "assets" / "examples" / "air_combat.c"
         air_combat_object = temp / "kix_air_combat.o"
         air_combat_rom = temp / "kix_air_combat.gb"
-        air_combat_export = ROOT / "app" / "build" / "outputs" / "rom" / "KIX-Sky-Raid.gb"
+        air_combat_export = ROOT / "artifacts" / "KIX-Sky-Raid.gb"
         air_combat_export.parent.mkdir(parents=True, exist_ok=True)
         if not air_combat_source.is_file():
             raise RuntimeError("The Air Combat example source is missing")
