@@ -1518,13 +1518,13 @@ public class MainActivity extends Activity {
 
     private void showShortcuts() {
         new AlertDialog.Builder(this).setTitle("Keyboard shortcuts")
-                .setMessage("Ctrl + N  New source\nCtrl + O  Open source\nCtrl + S  Save\nCtrl + F  Find\nCtrl + B  Build\nF1  Help\nF2  Save\nF3  Open\nF9  Build\nF10  Run / ROM inspector\nTab  Insert four spaces")
+                .setMessage("Ctrl + N  New source\nCtrl + O  Open source\nCtrl + S  Save\nCtrl + F  Find\nCtrl + B  Build\nF1  Help\nF2  Save\nF3  Open\nF9  Build\nF10  Run / ROM inspector\nTab  Insert four spaces\nBraces / brackets / quotes  Auto-pair\nEnter after {  Create an indented block")
                 .setPositiveButton("OK", null).show();
     }
 
     private void showAbout() {
         new AlertDialog.Builder(this).setTitle("KIX Game Boy Studio")
-                .setMessage("Version 1.5.0\nMade by khalilxmodz™\n\nPortrait Android C IDE with a Turbo C-style editor.\n\nFeatures: contextual IntelliSense, keyboard input stability, project-wide source file tabs, a built-in Game Boy development guide, a multi-file C example library and six selectable themes.\n\nCompiler: GBDK Emscripten 1.0.2 (legacy GBZ80 target), running as WebAssembly in Android WebView. This is not current GBDK-2020 4.x.\n\nEmulator: Peanut-GB, original DMG mode. Audio and Game Boy Color are not included in this build.")
+                .setMessage("Version 1.6.0\nMade by khalilxmodz™\n\nPortrait Android C IDE with a Turbo C-style editor.\n\nFeatures: contextual IntelliSense, keyboard input stability, project-wide source file tabs, a built-in Game Boy development guide, a multi-file C example library and six selectable themes.\n\nCompiler: GBDK Emscripten 1.0.2 (legacy GBZ80 target), running as WebAssembly in Android WebView. This is not current GBDK-2020 4.x.\n\nEmulator: Peanut-GB, original DMG mode. Audio and Game Boy Color are not included in this build.")
                 .setPositiveButton("OK", null).show();
     }
 
@@ -1873,6 +1873,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         dismissCompletions();
+        if (editor != null && editorAssistRunnable != null)
+            editor.input.removeCallbacks(editorAssistRunnable);
         if (compiler != null) {
             compiler.destroy();
             compiler = null;

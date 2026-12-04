@@ -248,15 +248,15 @@ window.compileProject = async function (projectFiles) {
         var filenames = Object.keys(projectFiles || {}).sort();
         var normalizedFiles = [];
         filenames.forEach(function (name) {
-            var path = String(name).replace(/\\\\/g, "/").replace(/^\\/+/, "");
-            var parts = path.split("/");
-            if (!path || parts.some(function (part) { return !part || part === "." || part === ".."; })
-                    || !/^[A-Za-z0-9_.\\/-]+$/.test(path))
+            var path = String(name);
+            if (!/^[A-Za-z0-9_.-]+$/.test(path))
                 throw new Error("Invalid project filename: " + name);
-            if (!/\\.(c|h)$/i.test(path)) throw new Error("Only .c and .h project files are accepted: " + path);
+            var lowerPath = path.toLowerCase();
+            if (!lowerPath.endsWith(".c") && !lowerPath.endsWith(".h"))
+                throw new Error("Only .c and .h project files are accepted: " + path);
             normalizedFiles.push({ name: path, content: String(projectFiles[name] == null ? "" : projectFiles[name]) });
         });
-        var sourceFiles = normalizedFiles.filter(function (file) { return /\\.c$/i.test(file.name); });
+        var sourceFiles = normalizedFiles.filter(function (file) { return file.name.toLowerCase().endsWith(".c"); });
         if (!sourceFiles.length) throw new Error("The project contains no .c source files.");
 
         log("GBDK Emscripten 1.0.2 / GBZ80 target");
