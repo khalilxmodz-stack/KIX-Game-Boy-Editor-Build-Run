@@ -7,7 +7,21 @@
 
 #define PEANUT_GB_IS_LITTLE_ENDIAN 1
 #define ENABLE_LCD 1
-#define ENABLE_SOUND 0
+#define AUDIO_SAMPLE_RATE 44100
+#define MINIGB_APU_AUDIO_FORMAT_S16SYS
+#include "minigb_apu.h"
+
+static struct minigb_apu_ctx g_apu;
+
+uint8_t audio_read(uint16_t address) {
+    return minigb_apu_audio_read(&g_apu, address);
+}
+
+void audio_write(uint16_t address, uint8_t value) {
+    minigb_apu_audio_write(&g_apu, address, value);
+}
+
+#define ENABLE_SOUND 1
 #include "peanut_gb.h"
 
 #define GB_WIDTH 160
@@ -102,6 +116,7 @@ Java_com_kix_gameboystudio_EmulatorActivity_nativeLoad(JNIEnv *env, jclass type,
     g_rom_size = (size_t)length;
     g_cart_ram_size = MAX_CART_RAM;
     memset(&g_gb, 0, sizeof(g_gb));
+    minigb_apu_audio_init(&g_apu);
     memset(g_framebuffer, 0xFF, sizeof(g_framebuffer));
     snprintf(g_error_text, sizeof(g_error_text), "No emulator error");
 
@@ -140,7 +155,7 @@ Java_com_kix_gameboystudio_EmulatorActivity_nativeLoad(JNIEnv *env, jclass type,
 }
 
 JNIEXPORT jboolean JNICALL
-Java_com_kix_gameboystudio_EmulatorActivity_nativeRunFrame(JNIEnv *env, jclass type, jintArray pixels) {
+Java_com_kix_gameboystudio_EmulatorActivity_nativeRunFrame(JNIEnv *env, jclass type, jintArray pixels, jshortArray audio_array) {
     (void)type;
     if (!g_loaded || pixels == NULL) return JNI_FALSE;
 
@@ -154,6 +169,13 @@ Java_com_kix_gameboystudio_EmulatorActivity_nativeRunFrame(JNIEnv *env, jclass t
     g_jump_active = 0;
 
     (*env)->SetIntArrayRegion(env, pixels, 0, GB_FRAME_PIXELS, (const jint *)g_framebuffer);
+    if ((*env)->ExceptionCheck(env)) return JNI_FALSE;
+
+    if (audio_array != NULL && (*env)->GetArrayLength(env, audio_array) >= (jsize)AUDIO_SAMPLES_TOTAL) {
+        audio_sample_t samples[AUDIO_SAMPLES_TOTAL];
+        minigb_apu_audio_callback(&g_apu, samples);
+        (*env)->SetShortArrayRegion(env, audio_array, 0, (jsize)AUDIO_SAMPLES_TOTAL, (const jshort *)samples);
+    }
     return (*env)->ExceptionCheck(env) ? JNI_FALSE : JNI_TRUE;
 }
 
@@ -171,6 +193,7 @@ Java_com_kix_gameboystudio_EmulatorActivity_nativeReset(JNIEnv *env, jclass type
     if (g_loaded) {
         snprintf(g_error_text, sizeof(g_error_text), "No emulator error");
         gb_reset(&g_gb);
+        minigb_apu_audio_init(&g_apu);
     }
 }
 

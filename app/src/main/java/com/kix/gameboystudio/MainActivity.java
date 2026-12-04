@@ -95,10 +95,25 @@ public class MainActivity extends Activity {
         final String name;
         final String kind;
         final String description;
+        final String insertText;
+        final int cursorOffset;
+
         CompletionEntry(String name, String kind, String description) {
+            this(name, kind, description, null);
+        }
+
+        CompletionEntry(String name, String kind, String description, String snippet) {
             this.name = name;
             this.kind = kind;
             this.description = description;
+            int marker = snippet == null ? -1 : snippet.indexOf("$CURSOR$");
+            if (marker >= 0) {
+                this.insertText = snippet.substring(0, marker) + snippet.substring(marker + 8);
+                this.cursorOffset = marker;
+            } else {
+                this.insertText = snippet;
+                this.cursorOffset = snippet == null ? -1 : snippet.length();
+            }
         }
     }
 
@@ -156,7 +171,58 @@ public class MainActivity extends Activity {
             {"set_sprite_palette_entry","Function","Set a sprite palette entry"},
             {"set_bkg_submap","Function","Copy part of a background map"},
             {"memmove","Function","Copy overlapping memory regions"}, {"strcat","Function","Append a string"},
-            {"strncpy","Function","Copy a limited number of characters"}, {"atoi","Function","Convert text to integer"}
+            {"strncpy","Function","Copy a limited number of characters"}, {"atoi","Function","Convert text to integer"},
+            {"NR10_REG","Register","Channel 1 frequency sweep"}, {"NR11_REG","Register","Channel 1 duty and length"},
+            {"NR12_REG","Register","Channel 1 envelope"}, {"NR13_REG","Register","Channel 1 frequency low"},
+            {"NR14_REG","Register","Channel 1 trigger and frequency high"},
+            {"NR21_REG","Register","Channel 2 duty and length"}, {"NR22_REG","Register","Channel 2 envelope"},
+            {"NR23_REG","Register","Channel 2 frequency low"}, {"NR24_REG","Register","Channel 2 trigger and frequency high"},
+            {"NR30_REG","Register","Channel 3 DAC enable"}, {"NR31_REG","Register","Channel 3 length"},
+            {"NR32_REG","Register","Channel 3 output level"}, {"NR33_REG","Register","Channel 3 frequency low"},
+            {"NR34_REG","Register","Channel 3 trigger and frequency high"},
+            {"NR41_REG","Register","Channel 4 length"}, {"NR42_REG","Register","Channel 4 envelope"},
+            {"NR43_REG","Register","Channel 4 noise parameters"}, {"NR44_REG","Register","Channel 4 trigger"},
+            {"NR50_REG","Register","Master volume"}, {"NR51_REG","Register","Stereo channel routing"},
+            {"NR52_REG","Register","APU power and status"},
+            {"REG_NR10","Register","DMG sound register FF10"}, {"REG_NR11","Register","DMG sound register FF11"},
+            {"REG_NR12","Register","DMG sound register FF12"}, {"REG_NR13","Register","DMG sound register FF13"},
+            {"REG_NR14","Register","DMG sound register FF14"}, {"REG_NR21","Register","DMG sound register FF16"},
+            {"REG_NR22","Register","DMG sound register FF17"}, {"REG_NR24","Register","DMG sound register FF19"},
+            {"REG_NR30","Register","DMG sound register FF1A"}, {"REG_NR32","Register","DMG sound register FF1C"},
+            {"REG_NR34","Register","DMG sound register FF1E"}, {"REG_NR41","Register","DMG sound register FF20"},
+            {"REG_NR42","Register","DMG sound register FF21"}, {"REG_NR43","Register","DMG sound register FF22"},
+            {"REG_NR44","Register","DMG sound register FF23"}, {"REG_NR50","Register","DMG sound register FF24"},
+            {"REG_NR51","Register","DMG sound register FF25"}, {"REG_NR52","Register","DMG sound register FF26"},
+            {"set_bkg_submap","Function","Copy part of a background map"},
+            {"set_bkg_palette_entry","Function","Set one background palette entry"},
+            {"set_sprite_palette_entry","Function","Set one sprite palette entry"},
+            {"get_bkg_xy_addr","Function","Get a background map cell address"},
+            {"get_win_xy_addr","Function","Get a window map cell address"},
+            {"memmove","Function","Copy overlapping memory regions"},
+            {"strcat","Function","Append a string"}, {"strncpy","Function","Copy a limited string"},
+            {"INT8_MIN","Constant","Minimum signed 8-bit value"}, {"INT8_MAX","Constant","Maximum signed 8-bit value"},
+            {"UINT8_MAX","Constant","Maximum unsigned 8-bit value"},
+            {"INT16_MIN","Constant","Minimum signed 16-bit value"}, {"INT16_MAX","Constant","Maximum signed 16-bit value"},
+            {"UINT16_MAX","Constant","Maximum unsigned 16-bit value"}
+    };
+
+    private static final String[][] CODE_SNIPPETS = {
+            {"fori","Snippet","Indexed for-loop with the cursor inside",
+                    "for (UINT8 i = 0; i < 10; i++) {\n    $CURSOR$\n}"},
+            {"ifblock","Snippet","Conditional block",
+                    "if (condition) {\n    $CURSOR$\n}"},
+            {"whileblock","Snippet","While-loop block",
+                    "while (condition) {\n    $CURSOR$\n}"},
+            {"game_loop","Snippet","Input, update and frame-wait template",
+                    "while (1) {\n    UINT8 keys = joypad();\n    $CURSOR$\n    wait_vbl_done();\n}"},
+            {"gbmain","Snippet","Complete Game Boy main-loop template",
+                    "void main(void) {\n    DISPLAY_ON;\n    SHOW_BKG;\n    $CURSOR$\n    while (1) {\n        wait_vbl_done();\n    }\n}"},
+            {"sprite_setup","Snippet","Upload a sprite tile and place sprite zero",
+                    "set_sprite_data(0, 1, sprite_tiles);\nset_sprite_tile(0, 0);\nmove_sprite(0, 80, 72);\n$CURSOR$"},
+            {"background_setup","Snippet","Upload background tiles and a map",
+                    "set_bkg_data(0, 1, background_tiles);\nset_bkg_tiles(0, 0, 20, 18, background_map);\n$CURSOR$"},
+            {"sound_beep","Snippet","Set up channel one and trigger a square-wave beep",
+                    "REG_NR52 = 0x80;\nREG_NR50 = 0x77;\nREG_NR51 = 0x11;\nREG_NR11 = 0x80;\nREG_NR12 = 0xF3;\nREG_NR13 = 0x00;\nREG_NR14 = 0x87;\n$CURSOR$"}
     };
 
     private float fontSize = 14f;
@@ -1216,20 +1282,28 @@ public class MainActivity extends Activity {
 
     private void updateAutoComplete(boolean force) {
         if (editor == null) return;
-        String source = editor.input.getText().toString();
+        String activeSource = editor.input.getText().toString();
         int cursor = editor.input.getSelectionStart();
-        if (cursor < 0 || cursor > source.length() || isInsideCommentOrString(source, cursor)) {
+        if (cursor < 0 || cursor > activeSource.length()
+                || isInsideCommentOrString(activeSource, cursor)) {
             dismissCompletions();
             return;
         }
         int start = cursor;
-        while (start > 0 && isIdentifierCharacter(source.charAt(start - 1))) start--;
-        String prefix = source.substring(start, cursor);
-        if (prefix.isEmpty() && !force) {
+        while (start > 0 && isIdentifierCharacter(activeSource.charAt(start - 1))) start--;
+        String prefix = activeSource.substring(start, cursor);
+        boolean memberAccess = start > 0 && (activeSource.charAt(start - 1) == '.'
+                || (start > 1 && activeSource.charAt(start - 1) == '>'
+                && activeSource.charAt(start - 2) == '-'));
+        if (prefix.isEmpty() && !force && !memberAccess) {
             dismissCompletions();
             return;
         }
-        ArrayList<CompletionEntry> matches = collectCompletions(collectProjectCompletionSource(source), prefix);
+        String projectSource = collectProjectCompletionSource(activeSource);
+        ArrayList<CompletionEntry> matches = memberAccess
+                ? collectMemberCompletions(projectSource, activeSource, start, prefix)
+                : new ArrayList<CompletionEntry>();
+        if (!memberAccess || matches.isEmpty()) matches = collectCompletions(projectSource, prefix);
         if (matches.isEmpty()) {
             dismissCompletions();
             return;
@@ -1280,54 +1354,199 @@ public class MainActivity extends Activity {
 
     private ArrayList<CompletionEntry> collectCompletions(String source, String prefix) {
         ArrayList<CompletionEntry> result = new ArrayList<>();
-        addDeclaredSymbols(result, source, prefix);
-        for (String[] item : BUILTIN_COMPLETIONS) {
+        String code = maskCommentsAndLiterals(source);
+        addDeclaredSymbols(result, code, prefix);
+        for (String[] item : BUILTIN_COMPLETIONS)
             addCompletion(result, item[0], item[1], item[2], prefix);
-        }
-        java.util.regex.Matcher macroMatcher = Pattern.compile("(?m)^\\s*#\\s*define\\s+([A-Za-z_]\\w*)").matcher(source);
-        while (macroMatcher.find()) addCompletion(result, macroMatcher.group(1), "Macro", "Defined in this source file", prefix);
-        java.util.regex.Matcher enumMatcher = Pattern.compile("\\b([A-Z][A-Z0-9_]*)\\b(?=\\s*(?:=|,))").matcher(source);
-        while (enumMatcher.find()) addCompletion(result, enumMatcher.group(1), "Constant", "Constant declared in this file", prefix);
+        java.util.regex.Matcher macroMatcher = Pattern.compile("(?m)^\\s*#\\s*define\\s+([A-Za-z_]\\w*)").matcher(code);
+        while (macroMatcher.find())
+            addCompletion(result, macroMatcher.group(1), "Macro", "Macro declared in the project", prefix);
+        java.util.regex.Matcher enumMatcher = Pattern.compile("\\b([A-Z][A-Z0-9_]*)\\b(?=\\s*(?:=|,))").matcher(code);
+        while (enumMatcher.find())
+            addCompletion(result, enumMatcher.group(1), "Constant", "Enum or constant declared in the project", prefix);
+        for (String[] item : CODE_SNIPPETS)
+            addCompletion(result, item[0], item[1], item[2], prefix, item[3]);
+        java.util.Collections.sort(result, (left, right) -> {
+            int score = completionScore(left.name, prefix) - completionScore(right.name, prefix);
+            return score != 0 ? score : left.name.compareToIgnoreCase(right.name);
+        });
         return result;
     }
 
+    private ArrayList<CompletionEntry> collectMemberCompletions(String projectSource,
+            String activeSource, int prefixStart, String prefix) {
+        ArrayList<CompletionEntry> result = new ArrayList<>();
+        int operatorStart = prefixStart - 1;
+        if (operatorStart > 0 && activeSource.charAt(operatorStart) == '>'
+                && activeSource.charAt(operatorStart - 1) == '-') operatorStart--;
+        int objectEnd = operatorStart;
+        while (objectEnd > 0 && Character.isWhitespace(activeSource.charAt(objectEnd - 1))) objectEnd--;
+        int objectStart = objectEnd;
+        while (objectStart > 0 && isIdentifierCharacter(activeSource.charAt(objectStart - 1))) objectStart--;
+        if (objectStart == objectEnd) return result;
+        String objectName = activeSource.substring(objectStart, objectEnd);
+        String code = maskCommentsAndLiterals(projectSource);
+        Pattern declaration = Pattern.compile("\\b([A-Za-z_]\\w*)\\s*\\**\\s+"
+                + Pattern.quote(objectName) + "\\b");
+        java.util.regex.Matcher declarationMatcher = declaration.matcher(code);
+        String typeName = null;
+        while (declarationMatcher.find()) typeName = declarationMatcher.group(1);
+        if (typeName == null) return result;
+
+        String fields = null;
+        Pattern namedStruct = Pattern.compile("\\bstruct\\s+" + Pattern.quote(typeName)
+                + "\\s*\\{([\\s\\S]*?)\\}");
+        java.util.regex.Matcher structMatcher = namedStruct.matcher(code);
+        if (structMatcher.find()) fields = structMatcher.group(1);
+        if (fields == null) {
+            Pattern typedefStruct = Pattern.compile("typedef\\s+struct\\s*\\{([\\s\\S]*?)\\}\\s*"
+                    + Pattern.quote(typeName) + "\\s*;");
+            java.util.regex.Matcher typedefMatcher = typedefStruct.matcher(code);
+            if (typedefMatcher.find()) fields = typedefMatcher.group(1);
+        }
+        if (fields == null) return result;
+
+        Pattern fieldPattern = Pattern.compile("(?:UINT8|INT8|UINT16|INT16|BYTE|UBYTE|WORD|BOOLEAN|char|int|short|long|float|double|[A-Za-z_]\\w*)"
+                + "\\s*\\**\\s*([A-Za-z_]\\w*)\\s*(?:\\[[^\\]]*\\])?\\s*[;,=]");
+        java.util.regex.Matcher fieldMatcher = fieldPattern.matcher(fields);
+        while (fieldMatcher.find())
+            addCompletion(result, fieldMatcher.group(1), "Field", "Member of " + typeName, prefix);
+        java.util.Collections.sort(result, (left, right) -> completionScore(left.name, prefix)
+                - completionScore(right.name, prefix));
+        return result;
+    }
+
+    private String maskCommentsAndLiterals(String source) {
+        StringBuilder clean = new StringBuilder(source);
+        boolean lineComment = false, blockComment = false, string = false, character = false, escaped = false;
+        for (int i = 0; i < clean.length(); i++) {
+            char c = clean.charAt(i);
+            char next = i + 1 < clean.length() ? clean.charAt(i + 1) : '\0';
+            if (lineComment) {
+                if (c == '\n') lineComment = false;
+                else clean.setCharAt(i, ' ');
+                continue;
+            }
+            if (blockComment) {
+                if (c == '*' && next == '/') {
+                    clean.setCharAt(i, ' ');
+                    clean.setCharAt(i + 1, ' ');
+                    i++;
+                    blockComment = false;
+                } else if (c != '\n') clean.setCharAt(i, ' ');
+                continue;
+            }
+            if (string || character) {
+                if (c != '\n') clean.setCharAt(i, ' ');
+                if (escaped) { escaped = false; continue; }
+                if (c == '\\') { escaped = true; continue; }
+                if (string && c == '"') string = false;
+                else if (character && c == 39) character = false;
+                continue;
+            }
+            if (c == '/' && next == '/') {
+                clean.setCharAt(i, ' ');
+                clean.setCharAt(i + 1, ' ');
+                i++;
+                lineComment = true;
+            } else if (c == '/' && next == '*') {
+                clean.setCharAt(i, ' ');
+                clean.setCharAt(i + 1, ' ');
+                i++;
+                blockComment = true;
+            } else if (c == '"') {
+                clean.setCharAt(i, ' ');
+                string = true;
+            } else if (c == 39) {
+                clean.setCharAt(i, ' ');
+                character = true;
+            }
+        }
+        return clean.toString();
+    }
+    private boolean completionMatches(String candidate, String prefix) {
+        if (prefix == null || prefix.isEmpty()) return true;
+        String name = candidate.toLowerCase(java.util.Locale.ROOT);
+        String query = prefix.toLowerCase(java.util.Locale.ROOT);
+        if (name.startsWith(query) || name.contains(query)) return true;
+        int matched = 0;
+        for (int i = 0; i < name.length() && matched < query.length(); i++)
+            if (name.charAt(i) == query.charAt(matched)) matched++;
+        return matched == query.length();
+    }
+
+    private int completionScore(String candidate, String prefix) {
+        if (prefix == null || prefix.isEmpty()) return 0;
+        String name = candidate.toLowerCase(java.util.Locale.ROOT);
+        String query = prefix.toLowerCase(java.util.Locale.ROOT);
+        if (name.startsWith(query))
+            return (candidate.startsWith(prefix) ? 0 : 8) + candidate.length() - prefix.length();
+        int at = name.indexOf(query);
+        if (at >= 0) return 100 + at * 3 + candidate.length();
+        int matched = 0, gaps = 0, last = -1;
+        for (int i = 0; i < name.length() && matched < query.length(); i++) {
+            if (name.charAt(i) == query.charAt(matched)) {
+                if (last >= 0) gaps += i - last - 1;
+                last = i;
+                matched++;
+            }
+        }
+        return matched == query.length() ? 200 + gaps * 4 + candidate.length() : 10000;
+    }
+
     private void addDeclaredSymbols(ArrayList<CompletionEntry> result, String source, String prefix) {
-        String type = "(?:UINT8|INT8|UINT16|INT16|BYTE|UBYTE|WORD|BOOLEAN|char|int|short|long|float|double|void|struct\\s+[A-Za-z_]\\w*)";
-        String modifiers = "(?:(?:static|const|volatile|unsigned|signed|inline)\\s+)*";
-        Pattern functions = Pattern.compile("\\b" + modifiers + type + "\\s+\\**\\s*([A-Za-z_]\\w*)\\s*\\(");
+        String type = "(?:UINT8|INT8|UINT16|INT16|BYTE|UBYTE|WORD|BOOLEAN|char|int|short|long|float|double|void|struct\\s+[A-Za-z_]\\w*|[A-Za-z_]\\w*)";
+        String modifiers = "(?:(?:static|const|volatile|unsigned|signed|inline|extern|register)\\s+)*";
+        Pattern functions = Pattern.compile("\\b" + modifiers + type
+                + "\\s+\\**\\s*([A-Za-z_]\\w*)\\s*\\(([^;{}]*)\\)\\s*(?:;|\\{)");
         java.util.regex.Matcher functionMatcher = functions.matcher(source);
         while (functionMatcher.find()) {
             String name = functionMatcher.group(1);
             if (!"if".equals(name) && !"while".equals(name) && !"for".equals(name) && !"switch".equals(name))
-                addCompletion(result, name, "Function", "Function declared in this project", prefix);
+                addCompletion(result, name, "Function", "Function · " + functionMatcher.group(2).trim(), prefix);
         }
 
         Pattern variables = Pattern.compile("\\b" + modifiers + type
                 + "\\s*\\**\\s*([A-Za-z_]\\w*)\\s*(?:\\[[^\\]]*\\])?\\s*(?==|;|,|\\))");
         java.util.regex.Matcher variableMatcher = variables.matcher(source);
         while (variableMatcher.find())
-            addCompletion(result, variableMatcher.group(1), "Variable", "Variable declared in this project", prefix);
+            addCompletion(result, variableMatcher.group(1), "Variable", "Variable declared in project files", prefix);
+
         Pattern typedefs = Pattern.compile("\\btypedef\\s+(?:struct\\s+)?[A-Za-z_]\\w*(?:\\s*\\*)?\\s+([A-Za-z_]\\w*)\\s*;");
         java.util.regex.Matcher typedefMatcher = typedefs.matcher(source);
         while (typedefMatcher.find())
-            addCompletion(result, typedefMatcher.group(1), "Type", "Type alias declared in this project", prefix);
+            addCompletion(result, typedefMatcher.group(1), "Type", "Typedef declared in project files", prefix);
+
         Pattern structs = Pattern.compile("\\bstruct\\s+([A-Za-z_]\\w*)\\s*\\{([^}]*)\\}");
         java.util.regex.Matcher structMatcher = structs.matcher(source);
         while (structMatcher.find()) {
-            Pattern fields = Pattern.compile("(?:UINT8|INT8|UINT16|INT16|BYTE|UBYTE|WORD|BOOLEAN|char|int|short|long|float|double|struct\\s+[A-Za-z_]\\w*)\\s*\\**\\s*([A-Za-z_]\\w*)");
+            Pattern fields = Pattern.compile("(?:UINT8|INT8|UINT16|INT16|BYTE|UBYTE|WORD|BOOLEAN|char|int|short|long|float|double|struct\\s+[A-Za-z_]\\w*|[A-Za-z_]\\w*)\\s*\\**\\s*([A-Za-z_]\\w*)");
             java.util.regex.Matcher fieldMatcher = fields.matcher(structMatcher.group(2));
             while (fieldMatcher.find())
                 addCompletion(result, fieldMatcher.group(1), "Field", "Field in struct " + structMatcher.group(1), prefix);
+        }
+
+        Pattern enums = Pattern.compile("\\benum(?:\\s+[A-Za-z_]\\w*)?\\s*\\{([^}]*)\\}");
+        java.util.regex.Matcher enumMatcher = enums.matcher(source);
+        while (enumMatcher.find()) {
+            java.util.regex.Matcher constants = Pattern.compile("\\b([A-Za-z_]\\w*)\\s*(?:=|,|$)").matcher(enumMatcher.group(1));
+            while (constants.find())
+                addCompletion(result, constants.group(1), "Enum", "Enumeration member", prefix);
         }
     }
 
     private void addCompletion(ArrayList<CompletionEntry> result, String name, String kind,
                                String description, String prefix) {
-        if (name == null || name.isEmpty()) return;
-        if (!prefix.isEmpty() && !name.regionMatches(true, 0, prefix, 0, prefix.length())) return;
+        addCompletion(result, name, kind, description, prefix, null);
+    }
+
+    private void addCompletion(ArrayList<CompletionEntry> result, String name, String kind,
+                               String description, String prefix, String snippet) {
+        if (name == null || name.isEmpty() || !completionMatches(name, prefix)) return;
         if (name.equalsIgnoreCase(prefix)) return;
-        for (CompletionEntry existing : result) if (existing.name.equals(name)) return;
-        result.add(new CompletionEntry(name, kind, description));
+        for (CompletionEntry existing : result)
+            if (existing.name.equalsIgnoreCase(name)) return;
+        result.add(new CompletionEntry(name, kind, description, snippet));
     }
 
     private void ensureCompletionPopup() {
@@ -1350,7 +1569,7 @@ public class MainActivity extends Activity {
         if (currentSuggestions.isEmpty() || editor == null) { dismissCompletions(); return; }
         ensureCompletionPopup();
         completionList.removeAllViews();
-        int count = Math.min(7, currentSuggestions.size());
+        int count = Math.min(9, currentSuggestions.size());
         for (int i = 0; i < count; i++) {
             final int index = i;
             CompletionEntry entry = currentSuggestions.get(i);
@@ -1373,11 +1592,11 @@ public class MainActivity extends Activity {
             detail.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
             row.addView(detail, new LinearLayout.LayoutParams(-2, -1));
 
-            completionList.addView(row, new LinearLayout.LayoutParams(-1, dp(38)));
+            completionList.addView(row, new LinearLayout.LayoutParams(-1, dp(35)));
             row.setOnClickListener(v -> insertAutoComplete(currentSuggestions.get(index)));
         }
 
-        int height = dp(count * 38 + 4);
+        int height = dp(count * 35 + 4);
         int cursor = Math.max(0, Math.min(editor.input.getSelectionStart(), editor.input.length()));
         android.text.Layout layout = editor.input.getLayout();
         int xOffset = dp(4), yOffset = -editor.input.getHeight() + dp(4);
@@ -1391,8 +1610,9 @@ public class MainActivity extends Activity {
         final int popupXOffset = xOffset;
         final int popupYOffset = yOffset;
         if (completionPopup.isShowing()) {
-            completionPopup.update(editor.input, popupXOffset, popupYOffset, dp(300), height);
+            completionPopup.update(editor.input, popupXOffset, popupYOffset, dp(326), height);
         } else {
+            completionPopup.setWidth(dp(326));
             completionPopup.setHeight(height);
             editor.input.post(() -> {
                 if (completionPopup != null && !completionPopup.isShowing()
@@ -1405,7 +1625,7 @@ public class MainActivity extends Activity {
 
     private void moveCompletionSelection(int direction) {
         if (currentSuggestions.isEmpty()) return;
-        int max = Math.min(7, currentSuggestions.size()) - 1;
+        int max = Math.min(9, currentSuggestions.size()) - 1;
         completionSelection = Math.max(0, Math.min(max, completionSelection + direction));
         renderCompletions();
     }
@@ -1431,14 +1651,20 @@ public class MainActivity extends Activity {
 
         applyingCompletion = true;
         try {
-            editable.replace(start, cursor, completion.name);
-            int newCursor = start + completion.name.length();
-            if ("Function".equals(completion.kind)
-                    && (newCursor >= editable.length() || editable.charAt(newCursor) != '(')) {
-                editable.insert(newCursor, "()");
-                newCursor++;
+            if (completion.insertText != null) {
+                editable.replace(start, cursor, completion.insertText);
+                int target = start + Math.max(0, completion.cursorOffset);
+                editor.input.setSelection(Math.min(target, editable.length()));
+            } else {
+                editable.replace(start, cursor, completion.name);
+                int newCursor = start + completion.name.length();
+                if ("Function".equals(completion.kind)
+                        && (newCursor >= editable.length() || editable.charAt(newCursor) != '(')) {
+                    editable.insert(newCursor, "()");
+                    newCursor++;
+                }
+                editor.input.setSelection(Math.min(newCursor, editable.length()));
             }
-            editor.input.setSelection(Math.min(newCursor, editable.length()));
         } finally {
             applyingCompletion = false;
         }
@@ -1524,7 +1750,7 @@ public class MainActivity extends Activity {
 
     private void showAbout() {
         new AlertDialog.Builder(this).setTitle("KIX Game Boy Studio")
-                .setMessage("Version 1.6.0\nMade by khalilxmodz™\n\nPortrait Android C IDE with a Turbo C-style editor.\n\nFeatures: contextual IntelliSense, keyboard input stability, project-wide source file tabs, a built-in Game Boy development guide, a multi-file C example library and six selectable themes.\n\nCompiler: GBDK Emscripten 1.0.2 (legacy GBZ80 target), running as WebAssembly in Android WebView. This is not current GBDK-2020 4.x.\n\nEmulator: Peanut-GB, original DMG mode. Audio and Game Boy Color are not included in this build.")
+                .setMessage("Version 1.7.0\nMade by khalilxmodz™\n\nPortrait Android C IDE with a Turbo C-style editor.\n\nFeatures: contextual IntelliSense, keyboard input stability, project-wide source file tabs, a built-in Game Boy development guide, a multi-file C example library and six selectable themes.\n\nCompiler: GBDK Emscripten 1.0.2 (legacy GBZ80 target), running as WebAssembly in Android WebView. This is not current GBDK-2020 4.x.\n\nEmulator: Peanut-GB, original DMG mode. MiniGB APU stereo sound supports all four original DMG sound channels. Game Boy Color is not included.")
                 .setPositiveButton("OK", null).show();
     }
 

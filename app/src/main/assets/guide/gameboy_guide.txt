@@ -1,21 +1,29 @@
-KIX GAME BOY STUDIO — COMPLETE GAME BOY DEVELOPMENT GUIDE
+KIX GAME BOY STUDIO — COMPLETE DEVELOPMENT GUIDE
 Made by KHALILXMODZ™
 
-TOOLCHAIN AND HARDWARE SCOPE
-This app uses GBDK Emscripten 1.0.2 with the classic GBZ80 target. It is a legacy toolchain, not modern GBDK-2020 4.x. Examples target APIs compatible with the bundled compiler. Newer online manuals may describe unavailable features.
-The embedded Peanut-GB emulator targets original monochrome Game Boy (DMG). Game Boy Color rendering and audio are not included.
+ABOUT THIS GUIDE
+This is a practical C reference for original monochrome Nintendo Game Boy (DMG) homebrew, using the compiler bundled with KIX Game Boy Studio. It explains C basics, Game Boy hardware, graphics, controls, memory, audio, project organisation and debugging. It is not a replacement for the complete GBDK API manual.
+
+IMPORTANT TOOLCHAIN LIMITATION
+This application bundles GBDK Emscripten 1.0.2 and targets the classic GBZ80 toolchain. It is not modern GBDK-2020 4.x. Use only functions and types present in the included legacy compiler headers. Modern online tutorials may contain unavailable symbols. The built-in emulator is Peanut-GB for original DMG. Game Boy Color graphics and modes are not supported.
 
 ============================================================
-01 — HOW A GAME BOY GAME RUNS
+01 — HOW A GAME BOY GAME WORKS
 ============================================================
-A Game Boy game is stored in cartridge ROM. The CPU repeatedly reads input, updates game state, changes background tiles or sprites, then waits for vertical blank.
+A Game Boy game is a program stored in a cartridge ROM. The CPU executes instructions, reads controller input, changes RAM and video memory, and updates the display. Most games repeat a loop: read input, update game state, update graphics, then wait for a frame boundary.
 
-Original DMG display: 160 × 144 pixels. Background graphics use 8 × 8 tiles. A tile uses 16 bytes in the classic two-bitplane format. CPU time and RAM are limited compared with a modern phone.
+Original DMG hardware:
+- Screen: 160 pixels wide by 144 pixels high.
+- Tile graphics: normally 8 by 8 pixels.
+- Display: four monochrome shades.
+- CPU: 8-bit Sharp LR35902, related to the Z80 but not identical.
+- Memory is very limited compared with a PC or phone.
+- Audio Processing Unit (APU): two pulse channels, one programmable wave channel and one noise channel.
 
-C source is preprocessed, compiled to GBZ80 assembly, assembled into object files, then linked with startup code and libraries to create a .gb ROM.
+The compiler translates C code into GBZ80 machine code and links it with runtime libraries to create a .gb ROM.
 
 ============================================================
-02 — YOUR FIRST PROGRAM
+02 — YOUR FIRST C PROGRAM
 ============================================================
 #include <gb/gb.h>
 #include <stdio.h>
@@ -32,364 +40,562 @@ void main(void)
     }
 }
 
-<gb/gb.h> gives access to hardware definitions. DISPLAY_ON enables the LCD. SHOW_BKG enables the background. wait_vbl_done() waits for the next VBlank so the loop does not run as fast as the CPU can execute it.
+Line by line:
+- #include <gb/gb.h> imports Game Boy declarations and hardware functions.
+- #include <stdio.h> imports supported standard input/output declarations.
+- void means the function returns no value.
+- main is the program entry point.
+- DISPLAY_ON enables the LCD.
+- SHOW_BKG enables the background layer.
+- while (1) repeats forever.
+- wait_vbl_done() waits for the next vertical blank interval.
 
 ============================================================
-03 — VARIABLES AND DATA TYPES
+03 — SOURCE FILES, HEADERS AND MULTI-FILE PROJECTS
 ============================================================
-UINT8 player_x = 80;
-UINT8 player_y = 72;
-INT8 velocity_x = 1;
-UINT16 score = 0;
+A .c file contains implementation code. A .h file contains declarations shared by source files.
 
-UINT8 / INT8 are unsigned / signed 8-bit values. UINT16 / INT16 are unsigned / signed 16-bit values. BYTE, UBYTE and WORD are legacy GBDK aliases. Standard char, int and unsigned types are also available.
-
-Prefer small values where possible. Watch for unsigned underflow: subtracting from zero can wrap to the maximum value.
-
-============================================================
-04 — FUNCTIONS
-============================================================
-A function groups a reusable task.
-
-void move_player(void)
-{
-    player_x++;
-}
-
-while (1)
-{
-    move_player();
-    wait_vbl_done();
-}
-
-Declare functions before use, or add their prototypes to a header. Use meaningful names such as player_update(), enemy_init() and level_load().
-
-============================================================
-05 — MULTI-FILE C PROJECTS
-============================================================
-Avoid putting all game logic inside main.c. Split your project into C source files (.c) and header files (.h).
-
-Example:
-  main.c
-  player.c
-  player.h
-  enemy.c
-  enemy.h
-
-main.c:
-#include <gb/gb.h>
-#include "player.h"
-
-void main(void)
-{
-    DISPLAY_ON;
-    SHOW_SPRITES;
-    player_init();
-
-    while (1)
-    {
-        player_update();
-        wait_vbl_done();
-    }
-}
+Example project:
+main.c       program entry point
+player.c     player implementation
+player.h     player declarations
+enemy.c      enemy implementation
+enemy.h      enemy declarations
+audio.c      sound helpers
+audio.h      sound declarations
 
 player.h:
 #ifndef PLAYER_H
 #define PLAYER_H
+#include <gb/gb.h>
 void player_init(void);
-void player_update(void);
+void player_update(UINT8 keys);
 #endif
 
 player.c:
-#include <gb/gb.h>
 #include "player.h"
-
 static UINT8 player_x = 80;
-static UINT8 player_y = 72;
-
-void player_init(void)
+void player_init(void) { player_x = 80; }
+void player_update(UINT8 keys)
 {
-    player_x = 80;
-    player_y = 72;
-}
-
-void player_update(void)
-{
-    UINT8 keys = joypad();
     if (keys & J_LEFT) player_x--;
     if (keys & J_RIGHT) player_x++;
 }
 
-Project explorer workflow:
-1. Tap FILES to list .c and .h files.
-2. Tap NEW to make a .c source file or NEW H to make a .h header.
-3. Select a file to open it. File tabs appear above the editor.
-4. Save your changes.
-5. BUILD compiles each .c file separately and links the objects into one ROM. Header files are found by #include and are not compiled separately.
-
-Rules:
-- Put declarations and shared type definitions in .h files.
-- Put function implementations in .c files.
-- Include project headers with quotes: #include "player.h".
-- Use include guards to prevent duplicate header contents.
-- Do not define the same global function or variable in multiple C files.
-- A function called by another C file needs a declaration in a header.
-- Use static for private functions and variables that belong to one C file.
-
-============================================================
-06 — PREPROCESSOR AND HEADERS
-============================================================
-#include <gb/gb.h> loads a compiler-supplied Game Boy header.
-#include "player.h" loads a header from the active project.
-
-#define PLAYER_START_X 80
-#define PLAYER_SPEED 1
-
-#ifdef DEBUG
-/* Optional debug code */
-#endif
-
-Macros are replaced before C compilation. Use uppercase names for constants. Include guards prevent repeated inclusion.
-
-============================================================
-07 — GAME LOOP AND FRAME TIMING
-============================================================
-A simple game loop:
-1. Read the controller.
-2. Update the player, enemies and game state.
-3. Update graphics and animation.
-4. Wait for VBlank.
-
-while (1)
+main.c:
+#include <gb/gb.h>
+#include "player.h"
+void main(void)
 {
-    UINT8 keys = joypad();
-    /* Update game objects here. */
-    wait_vbl_done();
-}
-
-The display refreshes at roughly 60 frames per second. Keep per-frame work short and use counters for slower animations.
-
-============================================================
-08 — CONTROLLER INPUT
-============================================================
-joypad() returns a bit mask for buttons currently held.
-
-if (joypad() & J_A)
-{
-    /* A is held */
-}
-
-Common masks: J_A, J_B, J_START, J_SELECT, J_UP, J_DOWN, J_LEFT and J_RIGHT. Use & to test one bit and | to combine masks.
-
-A held button is reported every loop. For a one-time press event, compare current and previous states:
-
-UINT8 previous = 0;
-UINT8 current = joypad();
-UINT8 pressed = current & (UINT8)~previous;
-previous = current;
-
-============================================================
-09 — BACKGROUND TILES AND MAPS
-============================================================
-The background uses reusable 8 × 8 tiles. Each tile uses 16 bytes in the classic two-bitplane format.
-
-const unsigned char tile_data[] = {
-    0x00, 0x00, 0x7E, 0x7E,
-    0x42, 0x42, 0x7E, 0x7E,
-    0x18, 0x18, 0x3C, 0x3C,
-    0x24, 0x24, 0x42, 0x42
-};
-
-set_bkg_data(0, 1, tile_data);
-set_bkg_tiles(0, 0, 1, 1, map_data);
-SHOW_BKG;
-
-set_bkg_data uploads tile graphics. set_bkg_tiles writes tile indexes to the map. Coordinates are tile coordinates, not pixels. Background maps can be larger than the display and scrolled.
-
-============================================================
-10 — SPRITES
-============================================================
-Sprites are movable objects drawn over the background.
-
-set_sprite_data(0, 1, player_tile);
-set_sprite_tile(0, 0);
-move_sprite(0, 80, 72);
-SHOW_SPRITES;
-
-The first move_sprite argument is the hardware sprite number, followed by screen X and Y. Hardware has an 8-pixel coordinate offset, so test placement in the emulator.
-
-The DMG has 40 hardware sprites and displays up to 10 sprites on a scanline. Large characters can use several sprites.
-
-============================================================
-11 — SCROLLING AND CAMERA
-============================================================
-scroll_bkg(x, y) changes which part of the background map is visible.
-
-scroll_bkg(1, 0);
-
-Track camera position in variables. Screen coordinates and world coordinates are different. Watch for unsigned underflow when moving left or up.
-
-============================================================
-12 — WINDOW LAYER AND HUD
-============================================================
-The window layer is another tile-based layer. It is useful for fixed interface elements such as score, health or status text. Common controls include SHOW_WIN, HIDE_WIN and move_win(x, y).
-
-The window is not a bitmap. Upload character tiles before drawing its map.
-
-============================================================
-13 — ARRAYS
-============================================================
-Arrays hold several values of one type.
-
-UINT8 enemy_x[4];
-UINT8 enemy_y[4];
-
-for (UINT8 i = 0; i < 4; i++)
-{
-    enemy_x[i] = 20 + i * 24;
-    enemy_y[i] = 60;
-}
-
-Array indexes begin at zero. For a four-element array, valid indexes are 0, 1, 2 and 3. An invalid index can corrupt memory.
-
-============================================================
-14 — STRUCTURES
-============================================================
-A structure groups related data.
-
-struct Player
-{
-    UINT8 x;
-    UINT8 y;
-    UINT8 health;
-};
-
-struct Player player;
-player.x = 80;
-player.y = 72;
-player.health = 3;
-
-Structures keep an object's position and state together. Keep structures compact on systems with little RAM.
-
-============================================================
-15 — ANIMATION
-============================================================
-A frame counter can change the sprite tile at a controlled rate.
-
-UINT8 frame = 0;
-UINT8 timer = 0;
-
-while (1)
-{
-    if (++timer >= 8)
+    DISPLAY_ON;
+    player_init();
+    while (1)
     {
-        timer = 0;
-        frame = (frame + 1) & 1;
-        set_sprite_tile(0, frame);
+        player_update(joypad());
+        wait_vbl_done();
     }
-    wait_vbl_done();
 }
 
-Use separate counters for independent animations.
+The include guard prevents the same header from being included repeatedly. Put declarations in headers and function implementations in one .c file. Do not define the same global function in several files.
 
 ============================================================
-16 — GAME STATES
+04 — C VARIABLES AND DATA TYPES
 ============================================================
-Games often have TITLE, PLAYING, PAUSED and GAME_OVER states.
+A variable is a named storage location. Its type determines what values it can hold and how much memory is used.
 
-enum GameState
+Common C types:
+char          character-sized integer; normally 8 bits on this target.
+signed char   signed small integer.
+unsigned char unsigned small integer.
+int           integer type; 16 bits in this classic GBZ80 toolchain.
+unsigned int  unsigned integer; normally 16 bits here.
+short         short integer; check exact limits with the bundled compiler.
+long          long integer; commonly 32 bits in this toolchain.
+float         floating-point value; relatively expensive on an 8-bit CPU.
+double        floating-point type; support and precision depend on this legacy compiler.
+void          no value; used for functions with no return value.
+
+Common GBDK-style aliases:
+UINT8   unsigned 8-bit value (0 to 255).
+INT8    signed 8-bit value (-128 to 127).
+UINT16  unsigned 16-bit value (0 to 65535).
+INT16   signed 16-bit value (-32768 to 32767).
+BYTE    byte alias in some legacy GBDK headers.
+UBYTE   unsigned byte alias.
+WORD    16-bit word alias.
+BOOLEAN Boolean-like value in legacy headers.
+
+Check the bundled headers before relying on an alias. Choose a type that safely holds the value. Do not assume all C types have the same size on every platform.
+
+Examples:
+UINT8 lives = 3;
+INT8 direction = -1;
+UINT16 score = 1200;
+char letter = 'A';
+
+============================================================
+05 — GLOBAL, LOCAL, STATIC, CONST AND VOLATILE
+============================================================
+Local variable: declared inside a function or block; used there.
+Global variable: declared outside functions; accessible after declaration.
+static local: keeps its value between calls but is visible only in its function.
+static global: visible only inside its source file.
+const: prevents normal code from modifying the value through this name.
+volatile: tells the compiler a value may change outside the normal code flow. It is important for memory-mapped hardware registers and values shared with interrupt handlers.
+
+Examples:
+static UINT8 animation_frame = 0;
+const UINT8 PLAYER_SPEED = 2;
+volatile UINT8 frame_counter = 0;
+
+Do not mark every variable volatile. It can prevent useful compiler optimisations.
+
+============================================================
+06 — OPERATORS AND EXPRESSIONS
+============================================================
+Arithmetic: + addition, - subtraction, * multiplication, / division, % remainder.
+Comparison: == equal, != not equal, < less, > greater, <= at most, >= at least.
+Logic: && AND, || OR, ! NOT.
+Bitwise: & AND bits, | OR bits, ^ XOR bits, ~ invert bits, << shift left, >> shift right.
+Assignment: =, +=, -=, *=, /=, ++, --.
+
+Game Boy input is a bit mask. Test a button with bitwise AND:
+if (keys & J_A) { /* A is pressed */ }
+
+Do not confuse = (assignment) with == (comparison). Use parentheses when an expression is difficult to read.
+
+============================================================
+07 — CONDITIONS
+============================================================
+if (health == 0)
 {
-    STATE_TITLE,
-    STATE_PLAYING,
-    STATE_GAME_OVER
-};
-
-enum GameState state = STATE_TITLE;
+    game_over = 1;
+}
+else if (health < 3)
+{
+    low_health = 1;
+}
+else
+{
+    low_health = 0;
+}
 
 switch (state)
 {
     case STATE_TITLE:
-        /* Wait for Start */
         break;
     case STATE_PLAYING:
-        /* Update the level */
         break;
-    case STATE_GAME_OVER:
-        /* Show the result */
+    default:
         break;
 }
 
-As the game grows, move each state into its own function or C file.
+Use braces for multi-line branches. Initialise variables before reading them.
 
 ============================================================
-17 — MEMORY, ROM AND BANKING
+08 — LOOPS
 ============================================================
-Game Boy hardware has much less RAM than an Android phone. Avoid oversized temporary arrays and store constant graphics in ROM where possible.
+for (UINT8 i = 0; i < 10; i++)
+{
+    /* Runs ten times. */
+}
 
-Larger cartridges use memory-bank controllers (MBCs) to access more ROM or RAM. Banking depends on cartridge hardware and compiler support. Do not assume modern cartridge features are available in this legacy compiler.
+while (playing)
+{
+    /* Repeats while playing is non-zero. */
+}
 
-============================================================
-18 — SOUND AND COLOR
-============================================================
-The original DMG has dedicated sound hardware and a monochrome four-shade display. Game Boy Color adds more palettes and hardware features.
+do
+{
+    /* Runs at least once. */
+}
+while (again);
 
-This app's emulator is DMG-only and this compiler integration does not promise modern GBC APIs. Target original Game Boy behavior with this release.
+A common game loop:
+while (1)
+{
+    UINT8 keys = joypad();
+    update_game(keys);
+    wait_vbl_done();
+}
 
-============================================================
-19 — BUILDING AND DEBUGGING
-============================================================
-Build cycle:
-1. Save the active file.
-2. Tap BUILD.
-3. Read the build report if compilation fails.
-4. Fix the first error first; later messages may be consequences of it.
-5. Build again and test with RUN.
-6. Use EXPORT ROM to save the .gb file.
-
-Common issues:
-- Undefined symbol: a function was called but no implementation was linked.
-- Multiple definition: the same global function or variable exists in multiple .c files.
-- Unknown type or function: check spelling, the header and legacy GBDK compatibility.
-- Header not found: check filename capitalization and ensure it is in the project.
-- No .c source files: headers alone cannot produce a ROM.
-- Invalid ROM: inspect the first compiler error and check that the project has a valid entry point.
-
-An Android APK build only confirms the editor package compiled. An in-app BUILD confirms the C game compiled and linked into a ROM.
+Avoid long loops that do not wait for a frame. They can make input, animation and timing behave incorrectly.
 
 ============================================================
-20 — EDITOR AND KEYBOARD
+09 — FUNCTIONS AND PARAMETERS
 ============================================================
-- FILES lists the current project's .c and .h files.
-- NEW creates a C source file. NEW H creates a header with include guards.
-- File tabs above the editor switch between files.
-- TAB inserts four spaces.
-- Opening braces, brackets, parentheses and quotes insert matching closers; the caret stays between the pair.
-- Enter repeats indentation. Pressing Enter after a line ending in { indents the new line and places } on the following line.
-- IntelliSense searches C keywords, Game Boy API symbols and declarations across project files.
-- Tap a suggestion to insert it. With a hardware keyboard, Up/Down selects, Enter or Tab accepts, and Escape closes.
-- Run → Build log opens the copyable report. There is no permanent Terminal panel.
+A function groups reusable code.
+UINT8 add_values(UINT8 a, UINT8 b)
+{
+    return a + b;
+}
+
+void play_game_sound(void)
+{
+    /* Put sound register writes here. */
+}
+
+A declaration (prototype) tells the compiler a function's name, return type and parameters:
+UINT8 add_values(UINT8 a, UINT8 b);
+
+The return type is UINT8. The parameters are a and b. return sends a result back to the caller. Use void when a function returns nothing or accepts no parameters.
+
+Keep each function focused. Small functions are easier to test and reuse.
 
 ============================================================
-21 — LEARNING PROJECTS
+10 — ARRAYS AND STRINGS
 ============================================================
-Practice in this order:
-1. Print a message.
-2. Read controller buttons.
-3. Move one sprite.
-4. Draw a background tile.
-5. Scroll a tile map.
-6. Animate a sprite with a frame counter.
-7. Create score and health indicators.
-8. Move player logic into player.c and player.h.
-9. Add an enemy module in enemy.c and enemy.h.
-10. Make title, gameplay and game-over states.
+An array stores several values of the same type.
+UINT8 positions[4] = { 10, 20, 30, 40 };
+positions[0] = 12;
 
-Change one feature at a time. Save, build, run, observe, and keep the last working version before a large change.
+C array indexes start at zero. The last valid index of an array of length four is 3. Reading beyond the array is a memory error.
+
+A C string is a character array ending with a zero byte:
+char title[] = "KIX GAME";
+Reserve enough room for the letters and the final zero byte.
+
+Game Boy tile graphics are stored in byte arrays:
+const unsigned char tile_data[] = {
+    0x00, 0x00, 0x7E, 0x7E,
+    0x42, 0x42, 0x7E, 0x7E
+};
 
 ============================================================
-22 — REFERENCES
+11 — POINTERS
 ============================================================
-GBDK: https://gbdk.org/
-GBDK-2020 API reference: https://gbdk-2020.github.io/gbdk-2020/docs/api/
+A pointer stores a memory address.
+UINT8 health = 5;
+UINT8 *health_pointer = &health;
+*health_pointer = 4;
 
-Online documentation may describe a newer compiler than the legacy toolchain included here. Check API and language compatibility when an example does not compile.
+& obtains an object's address. * accesses the value at that address. A pointer must point to valid memory before it is dereferenced.
+
+Pointers are used by graphics and memory APIs to pass arrays efficiently. Do not return a pointer to a local variable. Do not write arbitrary hardware addresses without understanding the register.
+
+============================================================
+12 — STRUCT, ENUM, UNION AND TYPEDEF
+============================================================
+struct groups related fields:
+typedef struct
+{
+    UINT8 x;
+    UINT8 y;
+    UINT8 health;
+} Player;
+
+Player player;
+player.x = 80;
+
+enum gives names to integer states:
+typedef enum
+{
+    STATE_TITLE,
+    STATE_PLAYING,
+    STATE_GAME_OVER
+} GameState;
+
+union lets different members share the same memory. Use it only when you understand its size and which member is currently valid.
+
+============================================================
+13 — PREPROCESSOR AND MACROS
+============================================================
+#define PLAYER_SPEED 2
+#define SCREEN_CENTER_X 80
+
+#if defined(DEBUG)
+    /* Debug-only code */
+#endif
+
+#include <gb/gb.h>
+#include "player.h"
+
+A macro is expanded before C compilation. Put parentheses around macro parameters and expressions in function-like macros. Prefer a const variable or a function when a macro is not needed.
+
+============================================================
+14 — INTEGER SIZE, OVERFLOW AND GAME BOY MEMORY
+============================================================
+The Game Boy CPU is 8-bit. UINT8 arithmetic can be efficient, but an 8-bit value wraps around: 255 + 1 becomes 0 when stored in UINT8. Use UINT16 for scores or counters that can exceed 255.
+
+Never assume a phone's memory limits apply to the Game Boy. Cartridge ROM, video RAM, working RAM, high RAM and OAM have different roles and restrictions. Avoid huge arrays and unnecessary floating-point calculations.
+
+Hardware registers should be accessed through volatile pointers when the official header does not provide a register name:
+#define LCDC_REG (*(volatile UINT8 *)0xFF40)
+Prefer official GBDK register definitions when they are available.
+
+============================================================
+15 — THE GAME BOY DISPLAY
+============================================================
+The original display is 160 x 144 pixels. Background and window graphics use tile maps. A tile is 8 x 8 pixels and uses two bitplanes, producing four shades on DMG.
+
+The background map is larger than the visible screen. Scrolling changes which part is visible. A game usually builds a screen from reusable tiles rather than storing a full colour bitmap.
+
+Initialisation:
+DISPLAY_ON;
+SHOW_BKG;
+SHOW_SPRITES;
+
+============================================================
+16 — BACKGROUND TILES AND MAPS
+============================================================
+set_bkg_data(first_tile, tile_count, tile_bytes) uploads background tile graphics.
+set_bkg_tiles(x, y, width, height, map_data) copies tile indexes into the map.
+scroll_bkg(x, y) changes background scroll position.
+
+Example:
+set_bkg_data(0, 1, tile_data);
+set_bkg_tiles(0, 0, 20, 18, screen_map);
+
+Map values refer to tile indexes that have already been uploaded. Ensure the tile count, map dimensions and data size agree.
+
+============================================================
+17 — WINDOW LAYER
+============================================================
+The window is a second tile-map layer, useful for HUDs, score panels and dialogue boxes. It can be enabled and positioned separately from the background.
+
+Common functions include SHOW_WIN, HIDE_WIN, set_win_data(), set_win_tiles(), scroll_win() and move_win(). Check the bundled headers for exact function signatures.
+
+============================================================
+18 — SPRITES
+============================================================
+A DMG can display up to 40 hardware sprites in OAM, with a limit of 10 sprites on a scanline. Sprites are 8 x 8 or 8 x 16 pixels, depending on the selected mode. Too many sprites on one scanline can make some disappear.
+
+Common calls:
+set_sprite_data(first, count, tile_data);
+set_sprite_tile(sprite_number, tile_number);
+move_sprite(sprite_number, x, y);
+set_sprite_prop(sprite_number, properties);
+
+Sprite screen coordinates have hardware offsets compared with visible coordinates. Test sprite positions in an emulator and on hardware.
+
+============================================================
+19 — PALETTES AND FOUR SHADES
+============================================================
+The monochrome Game Boy does not display full RGB colour. Background and object palettes map pixel shade indexes to four DMG shades. Some functions in the legacy toolchain configure these mappings.
+
+Do not copy Game Boy Color palette code into a DMG project without checking the target. Game Boy Color-specific registers and modes are not supported by this app's emulator.
+
+============================================================
+20 — CONTROLLER INPUT
+============================================================
+UINT8 keys = joypad();
+
+if (keys & J_A) { /* A button */ }
+if (keys & J_B) { /* B button */ }
+if (keys & J_LEFT) { /* Left */ }
+if (keys & J_RIGHT) { /* Right */ }
+if (keys & J_UP) { /* Up */ }
+if (keys & J_DOWN) { /* Down */ }
+if (keys & J_START) { /* Start */ }
+if (keys & J_SELECT) { /* Select */ }
+
+The result is a bit mask. Several buttons can be pressed at once, so test individual bits instead of comparing the whole value with one button constant.
+
+waitpad(mask) waits for selected buttons. waitpadup() waits until buttons are released. Use joypad() in the regular game loop for continuous movement.
+
+============================================================
+21 — FRAME TIMING AND WAITING
+============================================================
+wait_vbl_done() waits for vertical blank, close to one display frame. It is commonly used once per game-loop iteration. delay() is present in some GBDK distributions; verify it is declared in this bundled version before using it.
+
+A stable loop:
+while (1)
+{
+    read_input();
+    update_game();
+    update_animation();
+    wait_vbl_done();
+}
+
+Do not use long delays as a substitute for a proper game loop.
+
+============================================================
+22 — GAME BOY SOUND: THE FOUR BUILT-IN CHANNELS
+============================================================
+The original Game Boy has a built-in Audio Processing Unit (APU). It is not a library of recorded songs or sound files. It generates electronic sounds from four hardware channels:
+
+Channel 1 — pulse/square wave with frequency sweep.
+Channel 2 — pulse/square wave without the channel 1 sweep unit.
+Channel 3 — programmable wave channel with 32 four-bit samples.
+Channel 4 — noise generator, useful for drums, hits and explosions.
+
+Games program APU registers to create notes and sound effects. The emulator recreates the four hardware channels; the game ROM supplies its own melody and effects.
+
+KIX Game Boy Studio connects Peanut-GB to the MiniGB APU module. Sound is generated as stereo PCM and sent to Android audio output. The emulator has a Sound On/Off switch.
+
+============================================================
+23 — SOUND REGISTERS AND A SIMPLE BEEP
+============================================================
+Important original DMG audio registers:
+FF10–FF14: channel 1 sweep, duty, envelope and frequency.
+FF16–FF19: channel 2 duty, envelope and frequency.
+FF1A–FF1E: channel 3 DAC, length, output level and frequency.
+FF20–FF23: channel 4 length, envelope, noise parameters and trigger.
+FF24: master left/right volume.
+FF25: route channels to left and right output.
+FF26: APU power and channel status.
+FF30–FF3F: 32-sample wave RAM.
+
+The bundled old header may provide aliases such as NR52_REG. If not, define volatile pointers for the DMG register addresses. This example uses direct addresses:
+
+#define REG_NR11 (*(volatile UINT8 *)0xFF11)
+#define REG_NR12 (*(volatile UINT8 *)0xFF12)
+#define REG_NR13 (*(volatile UINT8 *)0xFF13)
+#define REG_NR14 (*(volatile UINT8 *)0xFF14)
+#define REG_NR50 (*(volatile UINT8 *)0xFF24)
+#define REG_NR51 (*(volatile UINT8 *)0xFF25)
+#define REG_NR52 (*(volatile UINT8 *)0xFF26)
+
+void play_beep(void)
+{
+    REG_NR52 = 0x80; /* Power on the APU. */
+    REG_NR50 = 0x77; /* High left and right volume. */
+    REG_NR51 = 0x11; /* Route channel 1 to both outputs. */
+    REG_NR11 = 0x80; /* Duty pattern and length. */
+    REG_NR12 = 0xF3; /* Initial volume and envelope. */
+    REG_NR13 = 0x00; /* Frequency low bits. */
+    REG_NR14 = 0x87; /* Trigger channel 1. */
+}
+
+Pitch and duration depend on the frequency and length register values. For reusable audio, create helpers such as sound_init(), sound_beep() and sound_stop().
+
+============================================================
+24 — WAVE AND NOISE SOUND
+============================================================
+Channel 3 plays a programmable waveform stored in 16 bytes of wave RAM. Each byte contains two four-bit samples. It is useful for short custom instrument-like sounds, but the hardware has access and timing restrictions.
+
+Channel 4 generates pseudo-random noise. Its counter settings affect the noise frequency and pattern. It is commonly used for percussion, hits and explosions.
+
+Channels 1 and 2 are often easiest for beeps and melodies. All channels share master volume and stereo routing settings. Some values only take effect after the channel is triggered.
+
+============================================================
+25 — INTERRUPTS
+============================================================
+Interrupts let code respond to hardware events such as VBlank. The legacy GBDK environment provides registration functions such as add_VBL(), remove_VBL(), add_LCD() and remove_LCD(), depending on the included headers.
+
+Keep interrupt handlers short. Do not call slow functions or wait for a frame inside an interrupt handler. Shared data may need volatile, but volatile alone does not make complex operations atomic.
+
+============================================================
+26 — RAM, ROM AND DATA PLACEMENT
+============================================================
+Global and static variables remain allocated for the program's lifetime. Local variables usually use the stack. Constant arrays can be placed in ROM by the compiler when declared appropriately.
+
+Use const for graphics tables that should not change. Avoid copying large graphics into RAM unless necessary. Keep an eye on map sizes, tile data, array lengths and stack usage.
+
+============================================================
+27 — A CLEAN GAME ARCHITECTURE
+============================================================
+Separate systems into files:
+main.c       initialisation and main loop.
+player.c/h   player state and movement.
+world.c/h    map and collision.
+graphics.c/h tile and sprite setup.
+audio.c/h    sound register helpers.
+input.c/h    controller input mapping.
+
+Each header contains declarations and include guards. Each .c file contains definitions. Pass values through function parameters or structs instead of using many unrelated global variables.
+
+============================================================
+28 — COLLISION AND GAME STATE
+============================================================
+Store player and enemy positions as integers. A rectangle collision test compares left, right, top and bottom edges. Keep collision logic separate from sprite drawing.
+
+Use an enum for game states:
+typedef enum { TITLE, PLAYING, PAUSED, GAME_OVER } GameState;
+Switch states explicitly instead of using many unrelated boolean variables.
+
+============================================================
+29 — BUILD, RUN AND EXPORT
+============================================================
+1. Create a project or open a C source file.
+2. Add .c and .h files from FILES.
+3. Include project headers using quotes, for example #include "player.h".
+4. Save the active source file.
+5. Press BUILD to compile all project C files into one ROM.
+6. Press RUN to open the ROM in the built-in DMG emulator.
+7. Export the .gb file to test it in another emulator or on compatible hardware.
+
+Each .c file is compiled separately and then linked. Put shared declarations in headers. Avoid duplicate non-static definitions.
+
+============================================================
+30 — DEBUGGING COMMON PROBLEMS
+============================================================
+Undefined reference:
+- Check that a function is implemented in one of the project's .c files.
+- Check spelling and parameter types.
+- Check that header declaration matches the implementation.
+
+Unknown type or function:
+- Confirm that the correct header is included.
+- Confirm that the function exists in this bundled legacy compiler.
+- Do not assume GBDK-2020 examples are compatible.
+
+Black or blank display:
+- Confirm DISPLAY_ON and the required SHOW_* macro are used.
+- Check tile data and map indexes.
+- Confirm the correct dimensions and number of tiles.
+
+No sound:
+- Turn on NR52 and route the channel through NR51.
+- Confirm the channel DAC/envelope is enabled and trigger bit is set.
+- Check the emulator Sound On control and raise Android media volume.
+
+Game too fast or flickering:
+- Use wait_vbl_done() once per game-loop iteration.
+- Avoid changing display data in tight loops.
+- Reduce unnecessary full-map updates.
+
+============================================================
+31 — PERFORMANCE AND RELIABILITY
+============================================================
+- Prefer UINT8 for small counters and flags; use larger types when needed.
+- Avoid floating-point arithmetic in per-frame movement and collision code.
+- Reuse tiles instead of storing full-screen images.
+- Keep frequently called functions small.
+- Avoid dynamic allocation unless necessary.
+- Check array bounds and pointer validity.
+- Do not update the entire map every frame if only a few tiles changed.
+- Keep interrupt handlers short.
+- Build and test after significant changes.
+
+============================================================
+32 — API QUICK REFERENCE
+============================================================
+Display:
+DISPLAY_ON, DISPLAY_OFF, SHOW_BKG, HIDE_BKG, SHOW_WIN, HIDE_WIN,
+SHOW_SPRITES, HIDE_SPRITES, SPRITES_8x8, SPRITES_8x16.
+
+Input:
+joypad, waitpad, waitpadup, J_A, J_B, J_START, J_SELECT,
+J_UP, J_DOWN, J_LEFT, J_RIGHT.
+
+Background:
+set_bkg_data, set_bkg_tiles, scroll_bkg, move_bkg,
+set_bkg_palette, set_bkg_palette_entry, set_bkg_submap.
+
+Window:
+set_win_data, set_win_tiles, scroll_win, move_win.
+
+Sprites:
+set_sprite_data, set_sprite_tile, move_sprite, set_sprite_prop,
+set_sprite_palette, set_sprite_palette_entry.
+
+Timing and interrupts:
+wait_vbl_done, delay, disable_interrupts, enable_interrupts,
+add_VBL, remove_VBL, add_LCD, remove_LCD.
+
+C library examples:
+memcpy, memmove, memset, memcmp, strlen, strcmp, strcpy, strncpy,
+sprintf, printf, rand, srand, abs, atoi.
+
+Exact declarations are those shipped with the bundled compiler assets.
+
+============================================================
+33 — LIMITATIONS AND COMPATIBILITY
+============================================================
+This release targets classic DMG software with the legacy GBZ80 compiler. It does not promise Game Boy Color support, modern GBDK-2020 APIs, cycle-perfect emulation or compatibility with every cartridge controller. Peanut-GB supports a subset of cartridge types, and some games may not boot or may behave differently from hardware.
+
+MiniGB APU provides the four DMG sound channels. Audio is generated once per emulated frame, an efficient approximation rather than a cycle-perfect audio model. Test timing-sensitive sound on another emulator or real hardware when accuracy is critical.
+
+END OF GUIDE
+KIX GAME BOY STUDIO · BY KHALILXMODZ™

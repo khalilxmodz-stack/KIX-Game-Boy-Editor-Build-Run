@@ -6,6 +6,9 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.media.AudioAttributes;
+import android.media.AudioFormat;
+import android.media.AudioTrack;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -28,6 +31,8 @@ import java.nio.charset.StandardCharsets;
 public class EmulatorActivity extends Activity {
     private static final int SCREEN_WIDTH = 160;
     private static final int SCREEN_HEIGHT = 144;
+    private static final int AUDIO_SAMPLE_RATE = 44100;
+    private static final int AUDIO_SAMPLES_PER_FRAME = 1476;
 
     private static final int JOY_A = 0x01;
     private static final int JOY_B = 0x02;
@@ -51,7 +56,7 @@ public class EmulatorActivity extends Activity {
     }
 
     private static native int nativeLoad(byte[] rom);
-    private static native boolean nativeRunFrame(int[] pixels);
+    private static native boolean nativeRunFrame(int[] pixels, short[] audioSamples);
     private static native void nativeSetJoypad(int pressed);
     private static native void nativeReset();
     private static native String nativeTitle();
@@ -66,6 +71,10 @@ public class EmulatorActivity extends Activity {
     private ScreenView screenView;
     private TextView titleText;
     private TextView stateText;
+    private TextView soundButton;
+    private AudioTrack audioTrack;
+    private final short[] audioFrame = new short[AUDIO_SAMPLES_PER_FRAME];
+    private boolean soundEnabled = true;
     private boolean running = false;
     private boolean loaded = false;
     private boolean destroyed = false;
@@ -75,7 +84,9 @@ public class EmulatorActivity extends Activity {
     private final Runnable frameLoop = new Runnable() {
         @Override public void run() {
             if (!running || !loaded || destroyed) return;
-            if (nativeRunFrame(pixels)) {
+            short[] pcm = soundEnabled && audioTrack != null ? audioFrame : null;
+            if (nativeRunFrame(pixels, pcm)) {
+                if (pcm != null) writeAudioFrame(pcm);
                 bitmap.setPixels(pixels, 0, SCREEN_WIDTH, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
                 screenView.postInvalidateOnAnimation();
                 handler.postDelayed(this, 16);
@@ -121,6 +132,7 @@ public class EmulatorActivity extends Activity {
                 return;
             }
             loaded = true;
+            initializeAudio();
             romTitle = nativeTitle();
             if (romTitle == null || romTitle.trim().isEmpty()) romTitle = "Game Boy";
             importBatteryRam();
@@ -221,10 +233,18 @@ public class EmulatorActivity extends Activity {
         pause.setOnClickListener(v -> {
             running = !running;
             pause.setText(running ? "PAUSE" : "RESUME");
-            stateText.setText(running ? "RUNNING  ·  DMG" : "PAUSED");
+            stateText.setText(running ? "RUNNING  ·  DMG + APU" : "PAUSED");
             if (running) scheduleFrames();
             else handler.removeCallbacks(frameLoop);
         });
+
+        soundButton = text(soundEnabled ? "SOUND ON" : "SOUND OFF", 10,
+                soundEnabled ? 0xFF9BE7BD : 0xFFB7C5D7, true);
+        soundButton.setGravity(Gravity.CENTER);
+        soundButton.setPadding(dp(10), dp(8), dp(10), dp(8));
+        bottom.addView(soundButton);
+        soundButton.setOnClickListener(v -> toggleSound());
+
         TextView about = text("KIX GAME BOY STUDIO", 9, 0xFF536477, true);
         about.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams aboutParams = new LinearLayout.LayoutParams(0, -2, 1);
@@ -273,6 +293,80 @@ public class EmulatorActivity extends Activity {
             return true;
         }
         return true;
+    }
+
+    private void initializeAudio() {
+        try {
+            int minimum = AudioTrack.getMinBufferSize(AUDIO_SAMPLE_RATE,
+                    AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT);
+            if (minimum <= 0) throw new IllegalStateException("Android rejected 44.1 kHz stereo audio");
+            int bufferBytes = Math.max(minimum, audioFrame.length * 2 * 4);
+            AudioAttributes attributes = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build();
+            AudioFormat format = new AudioFormat.Builder()
+                    .setSampleRate(AUDIO_SAMPLE_RATE)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .build();
+            audioTrack = new AudioTrack.Builder()
+                    .setAudioAttributes(attributes)
+                    .setAudioFormat(format)
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .setBufferSizeInBytes(bufferBytes)
+                    .build();
+            if (audioTrack.getState() != AudioTrack.STATE_INITIALIZED)
+                throw new IllegalStateException("AudioTrack initialization failed");
+            audioTrack.setVolume(0.78f);
+            audioTrack.play();
+            soundEnabled = true;
+        } catch (Throwable error) {
+            soundEnabled = false;
+            if (audioTrack != null) {
+                try { audioTrack.release(); } catch (Exception ignored) { }
+                audioTrack = null;
+            }
+            Toast.makeText(this, "Game Boy sound unavailable: " + error.getMessage(),
+                    Toast.LENGTH_LONG).show();
+        }
+        updateSoundButton();
+    }
+
+    private void writeAudioFrame(short[] samples) {
+        if (audioTrack == null || !soundEnabled) return;
+        int offset = 0;
+        int attempts = 0;
+        while (offset < samples.length && attempts++ < 4) {
+            int written = audioTrack.write(samples, offset, samples.length - offset,
+                    AudioTrack.WRITE_NON_BLOCKING);
+            if (written <= 0) break;
+            offset += written;
+        }
+    }
+
+    private void toggleSound() {
+        if (audioTrack == null) {
+            Toast.makeText(this, "Audio output is unavailable on this device", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        soundEnabled = !soundEnabled;
+        try {
+            if (soundEnabled) audioTrack.play();
+            else {
+                audioTrack.pause();
+                audioTrack.flush();
+            }
+        } catch (IllegalStateException error) {
+            soundEnabled = false;
+        }
+        updateSoundButton();
+    }
+
+    private void updateSoundButton() {
+        if (soundButton == null) return;
+        soundButton.setText(soundEnabled ? "SOUND ON" : "SOUND OFF");
+        soundButton.setTextColor(soundEnabled ? 0xFF9BE7BD : 0xFFB7C5D7);
     }
 
     private void scheduleFrames() {
@@ -349,6 +443,9 @@ public class EmulatorActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (audioTrack != null && soundEnabled) {
+            try { audioTrack.play(); } catch (IllegalStateException ignored) { }
+        }
         if (loaded && !destroyed) scheduleFrames();
     }
 
@@ -357,6 +454,9 @@ public class EmulatorActivity extends Activity {
         running = false;
         handler.removeCallbacks(frameLoop);
         exportBatteryRam();
+        if (audioTrack != null) {
+            try { audioTrack.pause(); } catch (IllegalStateException ignored) { }
+        }
         super.onPause();
     }
 
@@ -367,6 +467,11 @@ public class EmulatorActivity extends Activity {
         handler.removeCallbacks(frameLoop);
         exportBatteryRam();
         if (NATIVE_AVAILABLE) nativeShutdown();
+        if (audioTrack != null) {
+            try { audioTrack.stop(); } catch (IllegalStateException ignored) { }
+            audioTrack.release();
+            audioTrack = null;
+        }
         loaded = false;
         super.onDestroy();
     }
