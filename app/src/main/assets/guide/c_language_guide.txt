@@ -1,0 +1,829 @@
+KIX GAME BOY STUDIO
+C LANGUAGE GUIDE
+A practical guide to writing, compiling, testing and structuring C programs
+BY KHALILXMODZ™
+
+============================================================
+HOW TO USE THIS GUIDE
+============================================================
+This guide teaches the C language from the beginning and then connects each idea to Game Boy development. Read one chapter at a time. Type the examples yourself, build them, and change values to see what happens.
+
+Important target information:
+- This editor uses GBDK Emscripten 1.0.2 with the legacy GBZ80 compiler.
+- The target is the original monochrome Game Boy (DMG).
+- It is not a modern desktop C compiler and it is not GBDK-2020.
+- Some standard C library functions are missing or behave differently in this small target environment.
+- The exact headers installed with this editor define which functions are available.
+
+============================================================
+01 — WHAT IS C?
+============================================================
+C is a compiled programming language. You write source code in text files ending in .c. A compiler translates that source into lower-level instructions that a processor can execute.
+
+C gives you control over:
+- Numbers, characters and memory.
+- Program flow using conditions and loops.
+- Reusable functions.
+- Arrays, pointers and structures.
+- Hardware registers and memory addresses.
+
+C does not automatically protect you from every memory mistake. You must use valid pointers, keep array indexes inside their limits, and initialise values before reading them.
+
+============================================================
+02 — HOW A C PROGRAM BECOMES A GAME BOY ROM
+============================================================
+The build process has several stages:
+
+1. Source: the files you write, such as main.c and player.c.
+2. Preprocessing: expands #include, #define and conditional compilation.
+3. Compilation: checks C syntax and converts C into assembly.
+4. Assembly: converts assembly instructions into object files.
+5. Linking: combines object files and Game Boy startup/library code.
+6. ROM: creates the final .gb file.
+
+A failure in one stage is different from a failure in another. Read the first meaningful compiler error, not only the final message saying that the build failed.
+
+============================================================
+03 — THE FIRST PROGRAM
+============================================================
+#include <gb/gb.h>
+#include <stdio.h>
+
+void main(void)
+{
+    DISPLAY_ON;
+    SHOW_BKG;
+
+    printf("HELLO GAME BOY");
+
+    while (1)
+    {
+        wait_vbl_done();
+    }
+}
+
+Explanation:
+- #include <gb/gb.h> provides Game Boy display, input and timing declarations.
+- #include <stdio.h> provides supported text output functions such as printf in this environment.
+- main is the program entry point. A project should define it exactly once.
+- DISPLAY_ON enables the LCD.
+- SHOW_BKG enables the background layer.
+- while (1) repeats forever.
+- wait_vbl_done waits for the next display frame.
+
+The screen is not a desktop terminal. Text output on the Game Boy uses a small tile-based text console.
+
+============================================================
+04 — STATEMENTS, SEMICOLONS AND BLOCKS
+============================================================
+Most C statements end with a semicolon:
+int score = 0;
+score = score + 1;
+
+Braces group statements into a block:
+if (score > 10)
+{
+    score = 10;
+}
+
+A missing semicolon can cause an error on the next line, so inspect the line just before the reported location too.
+
+C is case-sensitive:
+score, Score and SCORE are three different identifiers.
+
+============================================================
+05 — COMMENTS
+============================================================
+Single-line comment:
+// Increase the score.
+
+Multi-line comment:
+/*
+    This function updates the player.
+    It does not draw the player.
+*/
+
+Comments explain intent. The compiler ignores normal comments. Do not place important code inside a comment by accident.
+
+============================================================
+06 — VARIABLES
+============================================================
+A variable is a named storage location.
+
+int lives = 3;
+char initial = 'K';
+unsigned int score = 120;
+
+The declaration describes the variable's type. The initial value is optional in some declarations, but using an uninitialised local variable is dangerous: its value is not predictable.
+
+Change a variable:
+lives = lives - 1;
+score = score + 10;
+
+Choose names that explain what a value represents. Prefer player_x over x1 when the meaning matters.
+
+============================================================
+07 — C TYPES AND GAME BOY TYPES
+============================================================
+Common C types:
+char        character-sized integer
+int         integer
+unsigned    non-negative integer modifier
+short       shorter integer type
+long        wider integer type
+float       floating-point number
+double      wider floating-point type
+void        no value / no parameters
+
+Common GBDK names:
+UINT8       unsigned 8-bit integer
+INT8        signed 8-bit integer
+UINT16      unsigned 16-bit integer
+INT16       signed 16-bit integer
+BYTE        8-bit byte alias
+WORD        16-bit word alias
+
+Examples:
+UINT8 health = 5;
+INT8 direction = -1;
+UINT16 score = 1200;
+
+On the original Game Boy, small integer types are often useful. Do not assume that int is 32 bits. The bundled GBZ80 compiler uses target-specific sizes. Check the target headers and documentation rather than assuming desktop sizes.
+
+============================================================
+08 — SIGNED, UNSIGNED AND OVERFLOW
+============================================================
+Unsigned values cannot represent negative numbers. UINT8 represents 0 through 255. INT8 represents -128 through 127.
+
+A UINT8 value wraps when it exceeds its maximum:
+UINT8 value = 255;
+value = value + 1; /* wraps to 0 */
+
+Use UINT16 for scores, timers or counters that may exceed 255.
+
+Be careful when mixing signed and unsigned values. Comparisons can produce surprising results if one side is negative and the other is unsigned.
+
+============================================================
+09 — CONSTANTS AND #DEFINE
+============================================================
+const creates a value that normal code should not modify:
+const UINT8 PLAYER_START_X = 80;
+
+#define creates a preprocessor macro:
+#define PLAYER_SPEED 2
+#define SCREEN_WIDTH 160
+
+Macros are text substitutions, not normal variables. Do not put a semicolon at the end of a simple numeric #define.
+
+Use const for typed values where supported and #define for compile-time constants or conditional configuration.
+
+============================================================
+10 — ARITHMETIC AND OPERATORS
+============================================================
+Arithmetic:
++ add
+- subtract
+* multiply
+/ divide
+% remainder
+
+Comparison:
+== equal
+!= not equal
+< less than
+> greater than
+<= less than or equal
+>= greater than or equal
+
+Logic:
+&& logical AND
+|| logical OR
+! logical NOT
+
+Bitwise:
+& bitwise AND
+| bitwise OR
+^ bitwise XOR
+~ bitwise NOT
+<< shift left
+>> shift right
+
+Assignment:
+=, +=, -=, *=, /=, ++, --
+
+Important:
+score = 10;   /* assignment */
+score == 10;  /* comparison */
+
+============================================================
+11 — IF, ELSE AND SWITCH
+============================================================
+UINT8 health = 3;
+
+if (health == 0)
+{
+    printf("GAME OVER");
+}
+else if (health < 3)
+{
+    printf("LOW HEALTH");
+}
+else
+{
+    printf("READY");
+}
+
+Use switch when one variable selects between named states:
+switch (game_state)
+{
+    case 0:
+        /* title screen */
+        break;
+    case 1:
+        /* playing */
+        break;
+    default:
+        /* unknown state */
+        break;
+}
+
+break prevents execution from falling through into the next case.
+
+============================================================
+12 — LOOPS
+============================================================
+for repeats with a counter:
+for (UINT8 i = 0; i < 5; i++)
+{
+    /* Runs five times. */
+}
+
+while repeats while a condition is true:
+while (health > 0)
+{
+    health--;
+}
+
+do-while always runs at least once:
+do
+{
+    /* Work */
+}
+while (again);
+
+A Game Boy game normally has a permanent main loop. Wait for a frame inside it so the game does not run as fast as the CPU can execute:
+while (1)
+{
+    update_game();
+    wait_vbl_done();
+}
+
+============================================================
+13 — FUNCTIONS
+============================================================
+A function groups code that performs one task.
+
+UINT8 add_values(UINT8 a, UINT8 b)
+{
+    return a + b;
+}
+
+void reset_player(void)
+{
+    /* Reset player state here. */
+}
+
+Use a prototype before a function is called when its definition appears later:
+UINT8 add_values(UINT8 a, UINT8 b);
+
+int result = add_values(4, 6);
+
+- Parameters pass information into a function.
+- return sends a value back.
+- void as the return type means no value is returned.
+- void inside the parentheses means no arguments are accepted.
+
+Keep functions focused. For example, input_player reads controls, update_player changes position, and draw_player updates the sprite.
+
+============================================================
+14 — LOCAL AND GLOBAL VARIABLES
+============================================================
+A local variable is declared inside a function or block:
+void update(void)
+{
+    UINT8 temporary = 0;
+}
+
+It is normally available only inside that block.
+
+A global variable is declared outside functions:
+UINT8 player_health = 5;
+
+It can be accessed by functions in that source file, and can be shared with other source files using a correct extern declaration.
+
+Avoid creating many globals. Pass values as parameters or group related data in a struct when possible.
+
+============================================================
+15 — ARRAYS
+============================================================
+An array stores multiple values of one type:
+UINT8 enemy_x[4] = { 20, 40, 60, 80 };
+
+Indexes start at zero:
+enemy_x[0] = 25;
+enemy_x[3] = 90;
+
+For an array of four elements, valid indexes are 0, 1, 2 and 3. Index 4 is outside the array and may corrupt memory.
+
+Loop through an array:
+for (UINT8 i = 0; i < 4; i++)
+{
+    enemy_x[i] = enemy_x[i] + 1;
+}
+
+============================================================
+16 — STRINGS AND CHARACTER ARRAYS
+============================================================
+A C string is an array of char ending with a zero byte, written as '\0'.
+
+char title[] = "KIX";
+The array stores K, I, X and the final zero byte.
+
+Reserve enough space:
+char player_name[12];
+
+Do not copy a longer string than the destination can hold. A missing zero terminator can make printing continue into unrelated memory.
+
+Character and string examples:
+char letter = 'A';
+char message[] = "HELLO";
+
+Single quotes are for one character. Double quotes are for string literals.
+
+============================================================
+17 — POINTERS
+============================================================
+A pointer stores a memory address.
+
+UINT8 health = 5;
+UINT8 *health_ptr = &health;
+
+- &health obtains the address of health.
+- health_ptr stores that address.
+- *health_ptr accesses the value stored at that address.
+
+*health_ptr = 4;
+
+A pointer must refer to valid memory before you read or write through it. Do not dereference a null pointer. Do not return a pointer to a local variable that no longer exists.
+
+Functions often receive pointers to arrays because this avoids copying all elements.
+
+============================================================
+18 — STRUCTURES
+============================================================
+A struct groups related values:
+typedef struct
+{
+    UINT8 x;
+    UINT8 y;
+    UINT8 health;
+} Player;
+
+Player player;
+player.x = 80;
+player.y = 72;
+player.health = 5;
+
+Use the dot operator to access a field:
+player.health = player.health - 1;
+
+Use the arrow operator when you have a pointer to a struct:
+Player *p = &player;
+p->x = 40;
+
+============================================================
+19 — ENUM, UNION AND TYPEDEF
+============================================================
+enum gives names to integer states:
+typedef enum
+{
+    GAME_TITLE,
+    GAME_PLAYING,
+    GAME_PAUSED,
+    GAME_OVER
+} GameState;
+
+GameState state = GAME_TITLE;
+
+typedef creates an alias for a type. It can make structures and function declarations easier to read.
+
+union makes several members share the same memory. Only use it when you understand which member is currently valid and why shared storage is needed.
+
+============================================================
+20 — THE C PREPROCESSOR AND HEADERS
+============================================================
+Include a system header:
+#include <gb/gb.h>
+
+Include a project header:
+#include "player.h"
+
+Create a header guard:
+#ifndef PLAYER_H
+#define PLAYER_H
+
+void player_update(void);
+
+#endif
+
+Use #define for constants and #if / #ifdef for conditional compilation.
+
+A header normally contains declarations, type definitions and macros. Avoid putting ordinary non-static function definitions in a header that is included by several .c files.
+
+============================================================
+21 — INPUT AND OUTPUT: THE BIG PICTURE
+============================================================
+Input means receiving information. Output means showing or sending information.
+
+On a desktop computer, a beginner C program often uses:
+- printf to print text to a terminal.
+- scanf to read typed text from standard input.
+
+A Game Boy cartridge is different:
+- It has no Android keyboard or desktop terminal.
+- The normal player input is the Game Boy joypad.
+- Text output is rendered through the Game Boy tile-based console when the supported GBDK console functions are used.
+- The ROM does not automatically read files from the phone.
+- This tool's Build Log is compiler output, not the program's own Game Boy screen.
+
+Therefore, do not copy desktop scanf examples and expect the Game Boy to ask the player to type on a keyboard. Use joypad() for real Game Boy controls.
+
+============================================================
+22 — OUTPUT WITH PRINTF
+============================================================
+Include the supported stdio header:
+#include <stdio.h>
+
+Print a simple message:
+printf("HELLO");
+
+Print a number:
+UINT8 lives = 3;
+printf("LIVES: %u", (unsigned int)lives);
+
+Print more than one value:
+UINT8 x = 40;
+UINT8 y = 72;
+printf("X=%u Y=%u", (unsigned int)x, (unsigned int)y);
+
+printf writes formatted text to the configured GBDK console/output device. On a Game Boy this is a small tile-based screen console, not a desktop terminal window.
+
+Some format features and data types may be limited in this legacy GBZ80 build. For reliable code, prefer small integer values and check support for a format specifier before depending on it.
+
+============================================================
+23 — PRINTF FORMAT SPECIFIERS
+============================================================
+Common C format specifiers:
+%c  character
+%s  string
+%d  signed decimal integer
+%i  signed decimal integer
+%u  unsigned decimal integer
+%x  hexadecimal integer
+%%  percent sign
+
+Example:
+UINT8 lives = 3;
+char rank[] = "PLAYER";
+printf("%s %u", rank, (unsigned int)lives);
+
+Do not use the wrong format for a value. A mismatch between the format and the argument can print incorrect data or behave unpredictably.
+
+Floating-point formatting can require extra code and memory and may not be enabled in a small Game Boy build. Avoid relying on %f unless you have verified that the bundled library supports it.
+
+============================================================
+24 — PUTS AND PUTCHAR
+============================================================
+puts writes a string followed by a newline when the function is supported:
+puts("READY");
+
+putchar writes one character:
+putchar('A');
+
+These functions are useful for simple text output. As with printf, the output is sent to the configured console device, not to the Android build log.
+
+============================================================
+25 — SPRINTF: FORMAT INTO A BUFFER
+============================================================
+sprintf formats text into a character array instead of sending it directly to the console.
+
+char line[20];
+UINT8 score = 25;
+
+sprintf(line, "SCORE %u", (unsigned int)score);
+printf("%s", line);
+
+The destination array must be large enough for all characters plus the final zero byte. sprintf does not know the actual size of your array. A too-small buffer can overwrite memory.
+
+Use snprintf only if the bundled library declares and implements it. Do not assume every modern library function exists in this old toolchain.
+
+============================================================
+26 — WHY SCANF IS NOT THE GAME BOY INPUT SYSTEM
+============================================================
+scanf is designed to read from a standard input stream. A physical DMG Game Boy does not have a normal text keyboard or terminal.
+
+Do not write this as a way to ask the player to type on the Game Boy:
+scanf("%d", &score);
+
+For a Game Boy game:
+- Use joypad() to read the D-pad, A, B, Start and Select.
+- Use a game menu to let the player choose options.
+- Use an on-screen character selector if the player must enter a name.
+- Use serial/link hardware only when you deliberately implement a supported communication protocol.
+
+For learning standard desktop C, scanf may be demonstrated in a PC terminal project, but that is a different runtime environment from this Game Boy ROM target.
+
+============================================================
+27 — GAME BOY CONTROLLER INPUT WITH JOYPAD
+============================================================
+#include <gb/gb.h>
+
+void main(void)
+{
+    UINT8 keys;
+
+    DISPLAY_ON;
+    SHOW_BKG;
+
+    while (1)
+    {
+        keys = joypad();
+
+        if (keys & J_A)
+        {
+            /* A button is held. */
+        }
+
+        if (keys & J_LEFT)
+        {
+            /* Move left. */
+        }
+
+        if (keys & J_RIGHT)
+        {
+            /* Move right. */
+        }
+
+        wait_vbl_done();
+    }
+}
+
+The returned value is a bit mask. More than one button can be held, so test bits with & instead of comparing the whole value with one button constant.
+
+============================================================
+28 — DETECT A NEW BUTTON PRESS
+============================================================
+Sometimes you want an action only when a button changes from released to pressed. Keep the previous state:
+
+UINT8 keys;
+UINT8 previous = 0;
+UINT8 newly_pressed;
+
+while (1)
+{
+    keys = joypad();
+    newly_pressed = keys & (UINT8)(~previous);
+
+    if (newly_pressed & J_START)
+    {
+        /* Start was newly pressed. */
+    }
+
+    previous = keys;
+    wait_vbl_done();
+}
+
+This avoids repeating a one-time action on every frame while the button remains held. For movement, checking the current keys each frame is usually correct.
+
+============================================================
+29 — A SIMPLE INPUT AND OUTPUT GAME LOOP
+============================================================
+#include <gb/gb.h>
+#include <stdio.h>
+
+void main(void)
+{
+    UINT8 keys;
+    UINT8 x = 5;
+    UINT8 y = 5;
+
+    DISPLAY_ON;
+    SHOW_BKG;
+
+    while (1)
+    {
+        keys = joypad();
+
+        if (keys & J_LEFT)  { if (x > 0)  x--; }
+        if (keys & J_RIGHT) { if (x < 19) x++; }
+        if (keys & J_UP)    { if (y > 0)  y--; }
+        if (keys & J_DOWN)  { if (y < 17) y++; }
+
+        printf("X:%u Y:%u", (unsigned int)x, (unsigned int)y);
+
+        wait_vbl_done();
+    }
+}
+
+This example demonstrates the input/output idea, not a complete tile map or sprite renderer. For a real game, draw a sprite or update a map instead of rewriting the full text line every frame.
+
+============================================================
+30 — C INPUT FROM FUNCTION PARAMETERS
+============================================================
+Input does not always mean keyboard input. A function receives input through its parameters:
+
+UINT8 double_value(UINT8 value)
+{
+    return value * 2;
+}
+
+void main(void)
+{
+    UINT8 result = double_value(5);
+}
+
+The value 5 is passed to the function. The function returns 10.
+
+This is a common way to transfer information between game systems without using global variables.
+
+============================================================
+31 — GAME STATES AND PLAYER INPUT
+============================================================
+A simple game often has these states:
+TITLE
+PLAYING
+PAUSED
+GAME_OVER
+
+Use an enum to name them and a switch statement to handle each state. Read joypad input once per frame, then update the selected state.
+
+Keep the jobs separate:
+- Read input.
+- Update game state.
+- Update player and enemies.
+- Update graphics.
+- Wait for the next frame.
+
+This architecture is easier to maintain than putting every operation into one huge main function.
+
+============================================================
+32 — MULTI-FILE C PROJECTS
+============================================================
+Use separate files to organise a larger game:
+main.c       entry point and main loop.
+player.c     player movement and state.
+player.h     player type and function declarations.
+world.c      map and collision.
+world.h      world declarations.
+audio.c      sound helpers.
+audio.h      sound declarations.
+
+A header declaration:
+void player_update(void);
+
+A source definition:
+#include "player.h"
+
+void player_update(void)
+{
+    /* Update player state. */
+}
+
+The header tells other source files that the function exists. The .c file contains its implementation.
+
+Only one project source file should define main(). Do not copy a complete main() function into every example module.
+
+============================================================
+33 — RETURN VALUES AND ERROR CHECKING
+============================================================
+Functions can report success or failure:
+UINT8 is_alive(UINT8 health)
+{
+    return health > 0;
+}
+
+if (is_alive(player.health))
+{
+    /* Continue the game. */
+}
+
+Check values returned by functions when the API provides a meaningful result. Do not assume every function succeeds.
+
+============================================================
+34 — MEMORY AND HARDWARE REGISTERS
+============================================================
+The Game Boy has limited memory. Large arrays and unnecessary copies can quickly consume RAM.
+
+Hardware registers are special memory addresses. Use the definitions in the GBDK headers when possible. If a register must be declared manually, use volatile so the compiler does not treat it like ordinary memory:
+
+#define LCDC_REG (*(volatile UINT8 *)0xFF40)
+
+Do not access an address just because it looks valid. Incorrect register values can disable display hardware or break the program.
+
+============================================================
+35 — COMMON C ERRORS
+============================================================
+Expected ';':
+- Check the end of the previous statement.
+- Check whether a declaration is incomplete.
+
+Unknown identifier:
+- Check spelling and capital letters.
+- Check whether the correct header is included.
+- Check whether the variable is visible in the current scope.
+
+Undefined reference:
+- A function was declared but no matching definition was linked.
+- Confirm the source file containing the function is included in the project.
+- Check that the function name and parameters match.
+
+Duplicate symbol:
+- A global function or variable was defined in more than one .c file.
+- Keep one definition and use a declaration in a header.
+
+Two or more data types in declaration:
+- Check the first error in the preprocessed/compiled source.
+- Check macro definitions and type declarations.
+- Make sure an old compiler is not being reused with stale internal state.
+- If errors point into many standard headers at once, inspect the first reported line and the compiler setup before randomly changing all headers.
+
+ROM does not display anything:
+- Call DISPLAY_ON.
+- Enable the required layer with SHOW_BKG or SHOW_SPRITES.
+- Check that the main loop runs and calls wait_vbl_done.
+- Verify the ROM target and emulator compatibility.
+
+============================================================
+36 — SAFE PROGRAMMING HABITS
+============================================================
+- Initialise variables.
+- Check array bounds.
+- Make sure pointers refer to valid memory.
+- Make sure strings have enough space.
+- Keep one main() function in the project.
+- Match every opening brace with a closing brace.
+- Use parentheses to make complicated expressions clear.
+- Keep hardware register access deliberate.
+- Split larger systems into .c and .h files.
+- Build after small changes so errors are easier to locate.
+
+============================================================
+37 — PRACTICE EXERCISES
+============================================================
+Beginner:
+1. Create a UINT8 variable named lives and print it.
+2. Change its value and print it again.
+3. Make an if statement that prints a different message when lives is zero.
+4. Write a function that adds two UINT8 numbers.
+
+Intermediate:
+5. Store five enemy positions in an array and loop through them.
+6. Create a Player struct with x, y and health.
+7. Use an enum for TITLE, PLAYING and GAME_OVER.
+8. Read the joypad and move a counter when LEFT or RIGHT is held.
+
+Game Boy project:
+9. Show the current player coordinates.
+10. Make a title menu controlled by UP and DOWN.
+11. Press A to select an option.
+12. Split the player logic into player.c and player.h.
+13. Create a sound helper in audio.c and audio.h.
+14. Build the complete project into one .gb ROM.
+
+============================================================
+38 — MINI REFERENCE
+============================================================
+Output:
+printf, puts, putchar, sprintf
+
+Game Boy input:
+joypad, waitpad, waitpadup
+J_A, J_B, J_START, J_SELECT
+J_UP, J_DOWN, J_LEFT, J_RIGHT
+
+Types:
+char, int, unsigned, UINT8, INT8, UINT16, INT16
+
+Program flow:
+if, else, switch, case, for, while, do, break, continue, return
+
+Memory/data:
+array, pointer, struct, enum, union, typedef, const, volatile
+
+Build:
+.c source files + .h declarations -> objects -> linked .gb ROM
+
+Always confirm the exact function declarations in the headers bundled with this editor. This guide explains concepts; it does not promise that every standard desktop C function exists in this legacy Game Boy toolchain.
+
+END OF C LANGUAGE GUIDE
+KIX GAME BOY STUDIO · BY KHALILXMODZ™
