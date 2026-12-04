@@ -5,6 +5,7 @@ var moduleNames = ["sdcpp", "sdcc", "as-gbz80", "link-gbz80"];
 var moduleFrames = {};
 var modules = {};
 var readyNames = {};
+var moduleWaiters = {};
 var readyCount = 0;
 var compilerReady = false;
 var loadingPromise = null;
@@ -71,6 +72,37 @@ function frameFor(name, currentGeneration) {
     document.body.appendChild(frame);
 }
 
+function reloadCompilerModule(name) {
+    return new Promise(function (resolve, reject) {
+        var oldFrame = moduleFrames[name];
+        if (oldFrame) {
+            try {
+                oldFrame.src = "about:blank";
+                if (oldFrame.parentNode) oldFrame.parentNode.removeChild(oldFrame);
+            } catch (error) { }
+        }
+        delete moduleFrames[name];
+        delete modules[name];
+        if (readyNames[name]) {
+            delete readyNames[name];
+            readyCount = Math.max(0, readyCount - 1);
+        }
+        compilerReady = false;
+
+        var waiter = { resolve: resolve, reject: reject, timer: null };
+        moduleWaiters[name] = waiter;
+        waiter.timer = setTimeout(function () {
+            if (moduleWaiters[name] !== waiter) return;
+            delete moduleWaiters[name];
+            reject(new Error("Timed out while reloading GBDK tool: " + name));
+        }, 45000);
+
+        generation += 1;
+        frameFor(name, generation);
+        log("[RUNTIME] Starting a clean " + name + " instance for the next source file.");
+    });
+}
+
 function loadCompilerModules() {
     if (compilerReady && readyCount === moduleNames.length) {
         return Promise.resolve();
@@ -115,6 +147,12 @@ window.addEventListener("message", function (event) {
                 readyNames[data.name] = true;
                 readyCount += 1;
             }
+            var waiter = moduleWaiters[data.name];
+            if (waiter) {
+                clearTimeout(waiter.timer);
+                delete moduleWaiters[data.name];
+                waiter.resolve(module);
+            }
             log("[RUNTIME] " + data.name + " ready (" + readyCount + "/" + moduleNames.length + ")");
             if (readyCount === moduleNames.length && !compilerReady) {
                 compilerReady = true;
@@ -140,6 +178,12 @@ window.addEventListener("message", function (event) {
         log("[" + data.name + "] " + data.value);
     } else if (data.kind === "runtime-error") {
         var message = data.name + ": " + data.value;
+        var waiter = moduleWaiters[data.name];
+        if (waiter) {
+            clearTimeout(waiter.timer);
+            delete moduleWaiters[data.name];
+            waiter.reject(new Error(message));
+        }
         if (loadingReject) loadingReject(new Error(message));
         loadingResolve = null;
         loadingReject = null;
@@ -352,10 +396,26 @@ window.compileProject = async function (projectFiles) {
             writeVirtualFile(preprocessor, "/src/" + file.name, encoder.encode(file.content));
         });
 
-        // sdcpp writes its .i output into /build; create that directory in its own virtual filesystem.
+        // The upstream GBDK runner starts a new Emscripten instance for every tool invocation.
+        // Recreate per-file tools to clear SDCC/parser and assembler global state between translation units.
         ensureDirectory(preprocessor, "/build");
         var objectPaths = [];
-        sourceFiles.forEach(function (file, index) {
+        var objectFiles = [];
+        for (var index = 0; index < sourceFiles.length; index++) {
+            var file = sourceFiles[index];
+            if (index > 0) {
+                preprocessor = await reloadCompilerModule("sdcpp");
+                compiler = await reloadCompilerModule("sdcc");
+                assembler = await reloadCompilerModule("as-gbz80");
+                manifest.headers.forEach(function (path, headerIndex) {
+                    writeVirtualFile(preprocessor, "/gbdk/" + path, headerData[headerIndex]);
+                });
+                normalizedFiles.forEach(function (projectFile) {
+                    writeVirtualFile(preprocessor, "/src/" + projectFile.name, encoder.encode(projectFile.content));
+                });
+                ensureDirectory(preprocessor, "/build");
+            }
+
             var stem = "/build/unit_" + index;
             var preprocessedPath = stem + ".i";
             var assemblyPath = stem + ".asm";
@@ -384,16 +444,17 @@ window.compileProject = async function (projectFiles) {
             ];
             callTool(compiler, compilerArgs, assemblyPath, "SDCC compiler · " + file.name);
             writeVirtualFile(assembler, assemblyPath, readVirtualFile(compiler, assemblyPath));
-            callTool(assembler, ["-pog", "-l", objectPath, assemblyPath],
+            var objectBytes = callTool(assembler, ["-pog", "-l", objectPath, assemblyPath],
                 objectPath, "GBZ80 assembler · " + file.name);
             objectPaths.push(objectPath);
-        });
+            objectFiles.push({ path: objectPath, bytes: objectBytes });
+        }
 
         manifest.linkerFiles.forEach(function (path, index) {
             writeVirtualFile(linker, "/gbdk/" + path, linkerData[index]);
         });
-        objectPaths.forEach(function (path) {
-            writeVirtualFile(linker, path, readVirtualFile(assembler, path));
+        objectFiles.forEach(function (objectFile) {
+            writeVirtualFile(linker, objectFile.path, objectFile.bytes);
         });
         var linkerArgs = [
             "-n", "--", "-z", "-m", "-j", "-yt0", "-yo2", "-ya0",
