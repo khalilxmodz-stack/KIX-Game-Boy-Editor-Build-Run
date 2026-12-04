@@ -2039,14 +2039,97 @@ public class MainActivity extends Activity {
         fileTabs.removeAllViews();
         for (File file : getProjectFiles()) {
             boolean active = currentUri == null && currentFile != null && currentFile.equals(file);
-            TextView tab = text((active ? "● " : "") + file.getName(), 10, active ? yellow : white, active);
-            tab.setGravity(Gravity.CENTER);
-            tab.setPadding(dp(12), dp(5), dp(12), dp(5));
-            tab.setBackgroundColor(active ? buttonColor : toolBarColor);
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(28));
-            params.setMargins(dp(2), 0, dp(2), 0);
+            LinearLayout tab = new LinearLayout(this);
+            tab.setOrientation(LinearLayout.HORIZONTAL);
+            tab.setGravity(Gravity.CENTER_VERTICAL);
+            GradientDrawable tabBackground = new GradientDrawable();
+            tabBackground.setColor(active ? buttonColor : toolBarColor);
+            tabBackground.setCornerRadius(dp(5));
+            tabBackground.setStroke(dp(1), active ? cyan : buttonBorderColor);
+            tab.setBackground(tabBackground);
+
+            TextView name = text((active ? "● " : "") + file.getName(),
+                    10, active ? yellow : white, active);
+            name.setGravity(Gravity.CENTER);
+            name.setPadding(dp(9), dp(5), dp(4), dp(5));
+            tab.addView(name, new LinearLayout.LayoutParams(-2, dp(28)));
+            name.setOnClickListener(v -> switchProjectFile(file));
+
+            TextView delete = text("×", 16, 0xFFFF7777, true);
+            delete.setGravity(Gravity.CENTER);
+            delete.setPadding(dp(7), 0, dp(8), 0);
+            delete.setContentDescription("Delete " + file.getName());
+            tab.addView(delete, new LinearLayout.LayoutParams(-2, dp(28)));
+            delete.setOnClickListener(v -> confirmDeleteProjectFile(file));
+
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(30));
+            params.setMargins(dp(3), 0, dp(3), 0);
             fileTabs.addView(tab, params);
-            tab.setOnClickListener(v -> switchProjectFile(file));
+        }
+    }
+
+    private void confirmDeleteProjectFile(File file) {
+        if (file == null || !file.isFile()) return;
+        new AlertDialog.Builder(this)
+                .setTitle("Delete project file?")
+                .setMessage("Permanently delete " + file.getName() + " from this project?")
+                .setNegativeButton("CANCEL", null)
+                .setPositiveButton("DELETE", (dialog, which) -> deleteProjectFile(file))
+                .show();
+    }
+
+    private void deleteProjectFile(File file) {
+        try {
+            if (projectDirectory == null || file == null || !file.isFile()
+                    || !file.getCanonicalFile().getParentFile().equals(projectDirectory.getCanonicalFile())) {
+                Toast.makeText(this, "This file is not inside the current project", Toast.LENGTH_LONG).show();
+                return;
+            }
+
+            boolean isCSource = file.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".c");
+            if (isCSource) {
+                int sourceCount = 0;
+                for (File item : getProjectFiles()) {
+                    if (item.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".c")) sourceCount++;
+                }
+                if (sourceCount <= 1) {
+                    Toast.makeText(this, "Keep at least one .c source file in the project", Toast.LENGTH_LONG).show();
+                    return;
+                }
+            }
+
+            boolean deletingCurrent = currentUri == null && currentFile != null
+                    && currentFile.getCanonicalFile().equals(file.getCanonicalFile());
+            if (!file.delete()) throw new IllegalStateException("Android could not delete the file");
+
+            if (deletingCurrent) {
+                currentFile = null;
+                currentUri = null;
+                File[] remaining = getProjectFiles();
+                File next = null;
+                for (File item : remaining) {
+                    if ("main.c".equalsIgnoreCase(item.getName())) {
+                        next = item;
+                        break;
+                    }
+                }
+                if (next == null && remaining.length > 0) next = remaining[0];
+                if (next != null) {
+                    switchProjectFile(next);
+                } else {
+                    currentName = "main.c";
+                    currentFile = new File(projectDirectory, currentName);
+                    setEditorText(defaultSource());
+                    updateFileTitle();
+                }
+            }
+
+            renderFileTabs();
+            saveDraft();
+            printOutput("[FILES] Deleted " + file.getName() + "\n");
+            Toast.makeText(this, "Deleted " + file.getName(), Toast.LENGTH_SHORT).show();
+        } catch (Exception error) {
+            Toast.makeText(this, "Could not delete file: " + error.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 
