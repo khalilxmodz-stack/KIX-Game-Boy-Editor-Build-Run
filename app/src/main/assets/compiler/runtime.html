@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>KIX GBDK Module</title></head>
+<body>
+<script>
+(function () {
+    "use strict";
+    var name = new URLSearchParams(window.location.search).get("name");
+    var allowed = ["sdcpp", "sdcc", "as-gbz80", "link-gbz80"];
+    if (allowed.indexOf(name) < 0) {
+        parent.postMessage({ kind: "runtime-error", name: String(name), error: "Unknown compiler module" }, "*");
+        return;
+    }
+
+    function send(kind, value) {
+        parent.postMessage({ kind: kind, name: name, value: String(value) }, "*");
+    }
+
+    fetch("gbdk/" + name + ".wasm")
+        .then(function (response) {
+            if (!response.ok) throw new Error("Could not load " + name + ".wasm: HTTP " + response.status);
+            return response.arrayBuffer();
+        })
+        .then(function (wasmBinary) {
+            window.Module = {
+                ENVIRONMENT: "WEB",
+                wasmBinary: wasmBinary,
+                noInitialRun: true,
+                noExitRuntime: true,
+                __exitStatus: 0,
+                quit: function (status, error) {
+                    window.Module.__exitStatus = status;
+                    throw error;
+                },
+                print: function (value) { send("log", value); },
+                printErr: function (value) { send("log", value); },
+                onRuntimeInitialized: function () {
+                    send("ready", "ready");
+                },
+                onAbort: function (reason) {
+                    send("runtime-error", reason);
+                }
+            };
+
+            var script = document.createElement("script");
+            script.src = "gbdk/" + name + ".js";
+            script.onerror = function () {
+                send("runtime-error", "Could not load " + name + ".js");
+            };
+            document.body.appendChild(script);
+        })
+        .catch(function (error) {
+            send("runtime-error", error && error.message ? error.message : error);
+        });
+})();
+</script>
+</body>
+</html>
